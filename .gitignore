@@ -5,6 +5,9 @@
 !/.github/
 !/index.json
 !/build_lab.py
+!/preview.py
+!/grade_worksheet.py
+!/EDITING.md
 !/html_worksheet_template.html
 !/labs/
 !/versions/

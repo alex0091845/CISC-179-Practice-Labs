@@ -30,9 +30,16 @@ from pathlib import Path
 
 import markdown
 
-# grade_worksheet.py (grader/) holds the grading rules; the page counts a set complete exactly when it would.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# grade_worksheet.py holds the grading rules; the page counts a set complete exactly when the grader would.
+# The instructor's master copy is one folder up (grader/). A download of the repo has only the copy beside this file.
+HERE = Path(__file__).resolve().parent
+RULES, MASTER = HERE / "grade_worksheet.py", HERE.parent / "grade_worksheet.py"
+sys.path.insert(0, str(MASTER.parent if MASTER.exists() else HERE))
 import grade_worksheet as gw  # noqa: E402
+
+if MASTER.exists() and RULES.exists() and MASTER.read_text(encoding="utf-8") != RULES.read_text(encoding="utf-8"):
+    print(f"Note: {RULES.name} here differs from ../{RULES.name}. Copy it over and commit it before you push:\n"
+          f"      copy ..\\{RULES.name} .", file=sys.stderr)
 
 SET_RE = re.compile(r"^##\s+Set\s+(\d+)\s*:?\s*(.*)$", re.I)
 PROBLEM_RE = re.compile(r"^###\s+P(\d+)\.(\d+)\s*(?:\(([^)]*)\))?\s*(.*)$")

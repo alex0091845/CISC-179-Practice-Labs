@@ -114,4 +114,4 @@ Between `---` lines at the top, one `key: value` per line. Values are JSON (`2`,
 | `placeholders` | Answers treated as empty: `["todo", "idk"]`. |
 | `starter_code`, `auto_starter_code` | Extra starter code per problem, and whether to find it automatically. |
 
-Any rule not given uses `CONFIG` in `grader/grade_worksheet.py`. The page and the grader use the same rules.
+Any rule not given uses `CONFIG` in `grade_worksheet.py`. The page and the grader use the same rules.
