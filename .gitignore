@@ -1,0 +1,31 @@
+# This folder sits next to student data. Everything is ignored unless it is listed here.
+/*
+!/.gitignore
+!/.gitattributes
+!/.github/
+!/index.json
+!/build_lab.py
+!/html_worksheet_template.html
+!/labs/
+!/versions/
+!/launcher/
+
+/.github/*
+!/.github/README.md
+/labs/*
+!/labs/*.md
+!/labs/*.json
+/versions/*
+!/versions/*.json
+/launcher/*
+!/launcher/*.py
+
+# Never, even inside the folders above: answers files, gradebooks, grader output
+*answers*
+*Grades*
+*gradebook*
+*grader_output*
+*.csv
+*.zip
+*.ipynb
+__pycache__/

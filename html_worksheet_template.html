@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study tool: calm, clear, nothing to decode
+   IDEA a printed lab workbook turned one page at a time: Start, one ruled card per problem, Finish
+   PICTURE the progress map: one tile per problem, grouped by set, filling in as you go; it is also the navigation
+   COLOUR stone ground, white panels, black ink (header strips stay white in dark mode too), brick for actions; blue = attempted, green = checked
+   TYPE Schibsted Grotesk for everything, JetBrains Mono for code and answers
+   LAYOUT sticky top bar (☰ at the far left, title, score, save status, centred map); the contents (labs, this lab)
+   are a drawer that slides over the page from ☰ at every width, so the page never shifts. A problem card (900px and
+   up) is a fixed workspace like a coding site: its header on a rounded white strip under the top bar, then two panels
+   down to the bottom bar, each scrolling on its own, with a draggable divider: the question on the left, the work on
+   the right (parts (a), (b) as an accordion of white panels: attempt, solution, rating). Below 900px the page
+   scrolls, the panels stack and each part shows its own question. A bar fixed to the bottom of the screen holds
+   ← Set, ← Back, this set's tiles, Next →, Set → ("Finish →" in the last set); below 900px
+   it is two rows of buttons and the tiles stay in the top bar. Start and Finish are one 940px column.
+   The address (#start, #p1.2, #finish) says which card is shown. A VS Code part (step 2c) is a code part whose code
+   comes from a .py file the student edits in VS Code: a bar with Open in VS Code, the path and "Last synced", over a
+   read-only editor that still runs */
+/* ===== EASY COLOURS: change these to restyle the header strips (the problem heading and each "Part (a)" header).
+   A strip turns --att-bg (blue) once its problem or part is in progress or attempted, and --sol-bg (green) once checked.
+   Any CSS colour works: #rrggbb, a name like white, or rgb(...). The light-mode value is used when the computer is
+   in light mode, the dark-mode value when it is in dark mode. Text in the strips is always dark. ===== */
+:root{
+  --head-bg-light:#ffffff;   /* header strips, light mode */
+  --head-bg-dark:#e3e3e3;    /* header strips, dark mode (light grey) */
+  --head-ink:#141210;        /* header text, both modes */
+  --att-bg:#2457c5;          /* strong blue: attempted header strips and the Show solution button */
+  --sol-bg:#1f7a4d;          /* strong green: checked header strips */
+  --fix-bg:#c8620f;          /* strong orange (not used while the boxes use the light colours) */
+  --sol-ink:#ffffff;         /* text on the strong colours */
+  --att-lite:#a9c6f7;        /* light blue: the "First attempt" box */
+  --sol-lite:#a3dbbd;        /* light green: the "Solution" box */
+  --fix-lite:#f7c08a;        /* light orange: the "Your corrected answer" box */
+  --lite-ink:#141210;        /* text on the light colours. To go back to the strong boxes, use -bg and --sol-ink
+                                in the .attblk, .sol and .fixblk rules */
+  --callout:#e8811f;         /* orange: "How did your first attempt go?" */
+}
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#141210,#eeeae4);--mute:light-dark(#5f5a53,#a8a198);
+--rule:light-dark(#d6d1c9,#3a3530);--soft:light-dark(#f4f2ee,#1c1a17);--brick:light-dark(#c8371e,#ff7a5c);
+--att:light-dark(#2457c5,#7aa2ff);--attbg:light-dark(#e3ebfb,#1d2740);--done:light-dark(#1f7a4d,#5fd39a);--donebg:light-dark(#dff2e7,#173126);
+--code:light-dark(#f6f4f0,#151311);--bi:light-dark(#0b6e8a,#6fd0e8);--kw:light-dark(#a1281a,#ff9b85);--str:light-dark(#1f6b45,#8fdcaf);--num:light-dark(#7a4bc4,#c3a3ff);--com:light-dark(#8a8378,#8a8378);--fn:light-dark(#1d4fa8,#8fb3ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:calc(var(--barh,110px) + 12px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+h1:focus:not(:focus-visible),h2:focus:not(:focus-visible){outline:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule);padding:8px max(12px,2vw) 10px 8px}
+/* Narrow: ☰, title, score and save status wrap as needed and the map takes its own row below. Wide (900px and up, see
+   the media query): one row with ☰, the title (up to two lines), the map and the score (points over problems); under
+   the map, on a problem, its set line (which then replaces the one above the problem heading) and the save status. */
+.barrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.bar .name{font-size:16px;flex:1 1 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barset{display:none}
+.barleft{display:contents}
+.barrow>.map{order:9;flex-basis:100%}
+.bar .stat{font-size:15px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.map{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px}
+.grp{display:flex;flex-direction:column;gap:2px}
+.grp>span{font-size:12px;color:var(--mute);white-space:nowrap}
+.grp>span i{font-style:normal}
+.grp.met>span{color:var(--done);font-weight:600}
+.tiles{display:flex;flex-wrap:wrap;gap:4px}
+.tile{width:32px;height:26px;border-radius:6px;border:1.5px solid var(--rule);background:var(--panel);font-size:12px;font-weight:600;cursor:pointer;padding:0;color:var(--mute)}
+.tile.extra{border-style:dashed;border-color:var(--mute)}
+.tile.some{border-color:var(--att);color:var(--att);background:linear-gradient(90deg,var(--attbg) 50%,var(--panel) 50%)}
+.tile.att{border-color:var(--att);background:var(--att);color:#fff}
+.tile.done{border-color:var(--done);background:var(--done);color:#fff}
+:root:not([data-theme=light]) .tile.att,:root:not([data-theme=light]) .tile.done{color:light-dark(#fff,#111)}
+.tile.cur{outline:2.5px solid var(--ink);outline-offset:1.5px}
+.tile.cur:focus-visible{outline-color:var(--brick)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:18px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1.5px solid var(--rule);vertical-align:-2px;margin-right:6px;background:var(--panel)}
+.legend .l1{border-color:var(--att);background:linear-gradient(90deg,var(--attbg) 50%,var(--panel) 50%)}.legend .l2{background:var(--att);border-color:var(--att)}.legend .l3{background:var(--done);border-color:var(--done)}
+.side{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);z-index:8;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;border-right:1px solid var(--rule);padding:0 10px 30px;visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility 0s .2s}
+body.drawer .side{visibility:visible;transform:none;box-shadow:0 0 30px #0006;transition:transform .2s}
+body.drawer .shade{display:block;position:fixed;inset:0;z-index:7;background:#0005}
+.sidetop{display:flex;justify-content:flex-end;padding-top:10px}
+.side h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:16px 8px 4px}
+.side h4{font-size:13px;margin:12px 8px 2px;color:var(--mute);font-weight:600}
+.side h4.met{color:var(--done)}
+.item{display:flex;align-items:baseline;gap:8px;width:100%;background:none;border:0;border-radius:7px;padding:6px 8px;text-align:left;cursor:pointer;font-size:14px;line-height:1.35}
+.item:hover{background:var(--soft)}
+.item.cur{background:var(--panel);box-shadow:inset 0 0 0 1.5px var(--ink);font-weight:600}
+.item .ic{flex:none;width:1.1em;text-align:center;color:var(--mute)}
+.item .tx{flex:1}
+.item.some .ic,.item.att .ic{color:var(--att)}.item.done .ic{color:var(--done)}
+.tag{font-size:11px;font-weight:600;color:var(--mute);border:1px dashed var(--mute);border-radius:99px;padding:0 6px;white-space:nowrap}
+.item .prog{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+/* the lab list (from the launcher): one .labitem per lab; an updated lab gets the orange "Updated" button and the note */
+a.item{color:inherit;text-decoration:none}.item.off{cursor:default;opacity:.75}
+.upd{padding:0 8px 8px;font-size:13px}.upd p{margin:4px 0 0;color:var(--mute)}.upd .updmsg.bad{color:var(--brick)}
+.upd .btn{border-color:var(--callout);white-space:normal;text-align:left}
+.labnote{font-size:13px;margin:2px 8px 8px;color:var(--mute)}.labnote.new{color:var(--ink);border-left:3px solid var(--callout);padding-left:8px}
+#menu{position:relative}#menu.flag::after{content:"";position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--callout)}
+.shade{display:none}
+main{width:100%;margin:0 auto;padding:20px 12px 0}
+#box{max-width:940px;margin-left:auto;margin-right:auto}#box.wide{max-width:none}
+body{padding-bottom:var(--navh,80px)}
+.box{background:var(--panel);border:1px solid var(--rule);border-radius:12px;border-left:5px solid var(--rule);padding:6px 22px 18px}
+.box.wide{background:none;border:0;border-radius:0;padding:0}
+/* Header strips use the EASY COLOURS at the top. They are light in both modes, so the colours inside them (pills,
+   tags, muted text) use their light values: light-dark() follows each element's color-scheme. */
+:root{--headbg:var(--head-bg-light)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--headbg:var(--head-bg-dark)}}
+:root[data-theme=dark]{--headbg:var(--head-bg-dark)}
+.phead,.parthd{color-scheme:light;color:var(--head-ink);background:var(--headbg)!important}
+.parthd:hover{background:color-mix(in srgb,var(--headbg),var(--head-ink) 7%)!important}
+.phead .kind,.parthd .pill:not(.att):not(.done):not(.rate){border-color:color-mix(in srgb,var(--head-ink) 25%,transparent)}
+h1{font-size:clamp(28px,4.5vw,42px);line-height:1.08;letter-spacing:-.02em;margin:18px 0 6px;text-wrap:balance}
+.by{color:var(--mute);font-size:14px;margin:0 0 18px}
+h2{margin:0;font-size:clamp(21px,3vw,26px);line-height:1.2;letter-spacing:-.01em}
+h2.sub{font-size:18px;margin-top:22px}
+.btn.big{font-size:18px;min-height:52px;padding:12px 26px;margin-top:12px}
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:10px;overflow:hidden;margin:16px 0}
+.score div{background:var(--panel);padding:14px 16px}
+.score b{display:block;font-size:clamp(26px,4vw,36px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.score b small{font-size:.5em;color:var(--mute);font-weight:500}
+.score span{font-size:14px;color:var(--mute)}
+.missing{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.allmet{color:var(--done);font-weight:600}
+.setline{font-size:14px;font-weight:600;color:var(--mute);margin:0 0 8px 4px}
+.setline.met{color:var(--done)}
+.phead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:var(--panel);border:1px solid var(--rule);border-left:5px solid var(--rule);border-radius:12px;padding:12px 18px}
+.phead h2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex:1 1 auto}
+.kind{font-size:13px;font-weight:600;letter-spacing:0;padding:2px 9px;border-radius:6px;border:1px solid var(--rule);color:var(--mute);white-space:nowrap}
+.ptitle{font-weight:500}
+.pst{font-size:14px;font-weight:600;white-space:nowrap;color:var(--mute)}
+/* Strips in progress or attempted (blue) and checked (green), with white text. */
+.s-some .phead,.s-att .phead,.parthd.p-att{--headbg:var(--att-bg);--head-ink:var(--sol-ink);--mute:#ffffffd9;border-color:var(--att-bg)}
+.s-done .phead,.parthd.p-done{--headbg:var(--sol-bg);--head-ink:var(--sol-ink);--mute:#ffffffd9;border-color:var(--sol-bg)}
+.s-some .pst,.s-att .pst,.s-done .pst{color:var(--sol-ink)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--panel);border-top:1px solid var(--rule);box-shadow:0 -4px 16px #0000000f;padding:10px 12px}
+.navin{margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"l sb r";align-items:center;gap:8px 10px}
+.navl{grid-area:l;display:flex;gap:10px}.navr{grid-area:r;display:flex;justify-content:flex-end;gap:10px}
+#prevSet{grid-area:ps}#prev{grid-area:pr}#setbar{grid-area:sb}#fwd{grid-area:fw}#fwdSet{grid-area:fs}
+/* Buttons only as wide as their text; the free space stays between them and the set tiles. */
+#prevSet,#fwdSet{flex:none;max-width:100%}
+.nav .btn{overflow:hidden;text-overflow:ellipsis;text-align:left}
+.nav .btn.fwd{text-align:right}
+.missing .btn{white-space:normal;text-align:left}
+.setbar{display:flex;flex-direction:column;align-items:center;padding:0 8px}
+.setbar .tiles{gap:6px;flex-wrap:nowrap}
+.setbar .tile{width:44px;height:34px;font-size:13px;line-height:1.05}
+.setbar .tile small{display:block;font-size:9px;font-weight:600}
+.btn{min-height:40px;padding:8px 14px;border-radius:8px;border:1.5px solid var(--rule);background:var(--panel);cursor:pointer;font-size:15px;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:disabled:hover{border-color:var(--rule)}
+.btn.pri:disabled:hover{background:var(--ink);border-color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.pri:hover{background:color-mix(in srgb,var(--ink) 72%,var(--bg));border-color:color-mix(in srgb,var(--ink) 72%,var(--bg))}
+.btn.small{min-height:36px;padding:6px 10px;font-size:14px}
+.saved{font-size:13px;color:var(--mute);white-space:nowrap}
+.howto ol{padding-left:22px}.howto li{margin:6px 0}
+.video{font-size:14px;color:var(--mute);margin:12px 0 0}
+.md p{margin:.7em 0}.md ul,.md ol{padding-left:24px}.md li{margin:3px 0}
+.md code{font:14px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.md pre{background:var(--code);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:.8em 0}
+.md pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre;display:block}
+.md pre.out{background:var(--soft);border-style:dashed}
+.md pre.out::before{content:"Output";display:block;font-size:12px;color:var(--mute);margin-bottom:4px;font-family:"Schibsted Grotesk",sans-serif}
+.tw{overflow-x:auto;margin:.8em 0}
+.md table{border-collapse:collapse;font-size:15px}
+.md th,.md td{border:1px solid var(--rule);padding:6px 10px;text-align:left}
+.md th{background:var(--soft)}
+.k{color:var(--kw);font-weight:600}.s{color:var(--str)}.c{color:var(--com);font-style:italic}.nu{color:var(--num)}.f{color:var(--fn)}
+.split{display:grid;gap:16px;margin-top:14px;align-items:start}
+.divider{display:none}
+.qpane{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:4px 20px 14px}
+.qpane .video{margin-top:14px}
+.q{border-left:3px solid var(--rule);padding:2px 0 2px 14px;margin:14px 0;cursor:pointer;border-radius:2px}
+.q>b{display:block;font-size:15px}
+.q>.md>:first-child{margin-top:.3em}.q>.md>:last-child{margin-bottom:.2em}
+.q.on{border-left-color:var(--ink)}
+.q:not(.on){color:var(--mute)}
+.q:hover{border-left-color:var(--mute)}.q.on:hover{border-left-color:var(--ink)}
+.wpane>.part:first-child{margin-top:0}
+.part{margin-top:12px;background:var(--panel);border:1px solid var(--rule);border-radius:12px}
+.part.single{padding:4px 18px 16px}
+.split .q,.split .qsingle{display:none}.qpane.nostem{display:none}
+/* Wide: a fixed workspace. The header stays under the top bar; question and work fill the space down to the bottom
+   bar, each scrolling on its own, with a divider between them that can be dragged (or moved with the arrow keys). */
+@media(min-width:900px){
+/* Equal side columns keep the tiles and the set line centred on the window. */
+.barrow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"l map st" "rb set sv";gap:0 16px;align-items:center}
+.barleft{grid-area:l;display:flex;align-items:center;gap:14px}.barrow>.map{grid-area:map;order:0}#miniStat{grid-area:st;text-align:right;line-height:1.3}#saved{grid-area:sv;justify-self:end}#runBadge{grid-area:rb;padding-top:6px}
+.bar .name{flex:1;font-size:15px;line-height:1.25;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#miniStat .sep{display:none}#miniStat>span:not(.sep){display:block}
+.barset{grid-area:set;display:block;padding-top:7px;text-align:center;font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barset.met{color:var(--done)}
+.card>.setline{display:none}
+.barrow>.map{gap:4px 8px}.barrow>.map .tiles{gap:2px}.barrow>.map .tile{width:26px}
+.split{grid-template-columns:var(--qw,44%) 14px minmax(0,1fr);gap:0}
+.split .q,.split .qsingle,.qpane.nostem{display:block}.pin{display:none}
+.divider{display:block;align-self:stretch;position:relative;cursor:col-resize;touch-action:none;border-radius:4px}
+.divider::before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;background:var(--rule)}
+.divider::after{content:"";position:absolute;left:4px;top:50%;width:6px;height:36px;margin-top:-18px;border-radius:3px;background:var(--mute);opacity:.55}
+.divider:hover::before,.divider.drag::before{background:var(--mute)}.divider:hover::after,.divider.drag::after{opacity:1}
+body.probmode{overflow:hidden}
+body.probmode main{position:fixed;top:var(--barh,110px);bottom:var(--navh,80px);left:0;right:0;max-width:none;padding:14px 12px 12px;display:flex;flex-direction:column}
+body.probmode #box{flex:1;min-height:0;width:100%;max-width:none;margin:0}
+body.probmode #sets,body.probmode .card.prob{height:100%}body.probmode .card.prob{display:flex;flex-direction:column}
+body.probmode .split{flex:1;min-height:0;margin-top:12px;align-items:stretch}
+body.probmode .qpane,body.probmode .wpane{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+body.probmode .wpane{padding:0 6px 12px 0}
+}
+.acc:not(.closed){border-color:color-mix(in srgb,var(--ink) 45%,var(--rule))}
+.acc>h3{margin:0;font-size:inherit}
+.parthd{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;background:var(--panel);border:0;border-radius:11px;padding:10px 16px;cursor:pointer;text-align:left}
+.parthd b{font-size:20px;white-space:nowrap}
+.parthd .first{flex:1;font-weight:400;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mute);font-size:15px}
+.parthd .first.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:13px}
+.chev{width:22px;height:22px;flex:none;transition:transform .2s}
+.acc.closed .chev{transform:rotate(-90deg)}
+.acc:not(.closed) .parthd{border-radius:11px 11px 0 0;border-bottom:1px solid var(--rule)}
+.acc>.partbody{padding:0 16px 16px}
+.acc.closed>.partbody{display:none}
+.pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--panel);color:var(--mute);border:1px solid var(--rule);white-space:nowrap}
+.pill.att{background:var(--attbg);color:var(--att);border-color:transparent}.pill.done{background:var(--donebg);color:var(--done);border-color:transparent}
+textarea{width:100%;min-height:96px;resize:vertical;font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--soft);border:1.5px solid var(--rule);border-radius:8px;padding:10px 12px;display:block}
+textarea.mono{font:15px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;tab-size:4;white-space:pre;overflow-x:auto}
+textarea:focus{border-color:var(--ink);background:var(--panel);outline:none}
+/* Table editor (text parts with a table to fill in): one input per cell, and a box for the rest of the answer. */
+.tged table{width:100%;border-collapse:collapse;font-size:15px}
+.tged th,.tged td{border:1px solid var(--rule);text-align:left}
+.tged th{background:var(--soft);padding:6px 8px}
+.tged th code{font:14px "JetBrains Mono",ui-monospace,Consolas,monospace}
+.tged td{padding:0}
+.tged input{width:100%;min-height:38px;border:0;border-radius:0;padding:6px 8px;background:var(--panel);color:var(--ink);font:14px "JetBrains Mono",ui-monospace,Consolas,monospace}
+.tged input:focus{outline:2px solid var(--ink);outline-offset:-2px}
+.tged input::placeholder{color:var(--mute)}
+.tgrest{display:block;font-size:13px;color:var(--mute);margin-top:12px}
+.tgrest textarea{margin-top:4px;min-height:72px}
+.why{margin:6px 0 0;font-size:14px;color:var(--brick)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.nudge{font-size:14px;color:var(--brick);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* First attempt (blue), Solution (green) and Your corrected answer (orange): boxes with a coloured header strip. */
+.blk{margin-top:12px;border:1.5px solid var(--blk);border-radius:10px;padding:0 16px 14px;background:var(--panel)}
+.blkhd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 -16px 12px;padding:9px 16px;border-radius:8px 8px 0 0;font-size:20px;font-weight:700;background:var(--blk);color:var(--blk-ink)}
+.blkhd small{font-size:13px;font-weight:500;opacity:.9}
+.attblk{--blk:var(--att-lite);--blk-ink:var(--lite-ink)}
+.btn[data-act="show"]{background:var(--att-bg);border-color:var(--att-bg);color:var(--sol-ink)}
+.btn[data-act="show"]:hover{background:color-mix(in srgb,var(--att-bg) 82%,#000);border-color:color-mix(in srgb,var(--att-bg) 82%,#000)}
+.sol{--blk:var(--sol-lite);--blk-ink:var(--lite-ink)}.fixblk{--blk:var(--fix-lite);--blk-ink:var(--lite-ink)}
+.acc>.partbody>.attblk:nth-child(2),.part.single>.partbody>.attblk:nth-child(2){margin-top:14px}
+.ask{margin-top:14px;text-align:center;font-size:15px;font-weight:600}
+.ask>span{color:var(--callout);font-size:17px}
+.ask hr{border:0;border-top:1px solid var(--rule);margin:0 0 12px}
+.ask>div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px;font-weight:400}
+.pill.rate{background:var(--attbg);color:var(--att);border:1px dashed var(--att)}
+.btn.on{background:var(--donebg);border-color:var(--done);color:var(--done)}
+.btn.on.fix{background:var(--attbg);border-color:var(--att);color:var(--att)}
+.ready{font-size:15px;margin:10px 0 0}
+.toast{position:fixed;left:50%;bottom:calc(var(--navh,80px) + 14px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:calc(100% - 32px)}
+.toast.show{opacity:1}
+.confirm{display:none;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.confirm.show{display:flex}
+/* The footer is as wide as the main box and centred with it; its left padding (the box's border plus padding) puts
+   the text in line with the box's content. It shows on Start and Finish only, not on problems. */
+footer{color:var(--mute);font-size:14px;max-width:940px;margin:0 auto;padding:24px 23px 28px 27px;text-align:left}
+body.probmode footer{display:none}
+@media(max-width:700px){footer{padding-left:19px;padding-right:15px}}
+/* Save panel (drawer, Start, Finish): where the answers file is, when it was last saved, Open folder, Ready to submit. */
+.savebox{margin:18px 0 0;padding:12px 16px;border:1px solid var(--rule);border-radius:10px;background:var(--soft);font-size:14px}
+.savebox b{display:block}
+.sv-path{display:block;font:13px/1.45 "JetBrains Mono",ui-monospace,Consolas,monospace;overflow-wrap:anywhere;margin:2px 0}
+.sv-time{color:var(--mute)}
+.savebox .acts{margin-top:8px}
+.side .savebox{margin:4px 4px 0}
+.saved.bad{color:var(--brick);font-weight:600;white-space:normal}
+button.saved{background:none;border:0;padding:0;cursor:pointer;text-align:right}
+button.saved:hover{text-decoration:underline}
+/* "Running in P1.2 · Stop" in the top bar while a program runs on another card. */
+.runbadge{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--att)}
+.runbadge .btn{min-height:30px;padding:3px 10px;font-size:13px}
+/* Code boxes: the editor (PYTHON EDITOR CSS below), then Run / Stop and the terminal. */
+.runrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.runst{font-size:13px;color:var(--mute)}
+.btn.runb{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:84px}
+.btn.runb:hover{background:color-mix(in srgb,var(--ink) 72%,var(--bg))}
+.errl{margin:6px 0 0;color:var(--brick);font-weight:600;font-size:14px}
+.tip{font-size:13px;color:var(--mute);margin:6px 0 0}
+/* Terminal: output and the live input line share one scrolling, pre-wrapped box so typed text sits right after the prompt. Dark in both modes. */
+.term{margin-top:8px;background:#1f1d1b;color:#f3f1ee;border-radius:8px;padding:10px 12px;min-height:60px;max-height:320px;overflow:auto;
+  font:14px/1.45 "JetBrains Mono",ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;cursor:text}
+.term .err{color:#ff8f7d}.term .echo{color:#ffd9a0;font-weight:bold}.term .dim{color:#9a948c}
+.tline{display:inline-block;width:2ch;min-width:2ch;max-width:100%;box-sizing:content-box;margin:0;padding:0;border:0;outline:0;
+  background:transparent;color:#ffd9a0;font:inherit;font-weight:bold;caret-color:#ffd9a0;vertical-align:baseline}
+.tline[hidden]{display:none}
+/* ==== PYTHON EDITOR CSS: start (lifted from server_prototype/prototype.html, recoloured with the page's variables) ====
+   Layout: .ed = [ line-number gutter | editor body ]. In the body, a transparent-text <textarea> sits exactly on top of
+   a <pre> that shows the same text coloured. Both MUST share font, size, line-height, padding, tab-size and
+   white-space, or the colours drift away from the caret. */
+.ed{display:flex;border:1.5px solid var(--rule);border-radius:8px;background:var(--code);overflow:hidden}
+.ed:focus-within{border-color:var(--ink)}
+.ed-gutter{flex:none;width:44px;background:var(--soft);border-right:1px solid var(--rule);overflow:hidden;position:relative;user-select:none}
+.ed-gnums{position:absolute;left:0;right:0;top:0;padding:8px 8px 8px 0;text-align:right;color:var(--mute)}
+.ed-gnums div{height:20px}
+.ed-gnums .ed-bad{color:var(--brick);font-weight:bold;background:color-mix(in srgb,var(--brick) 18%,transparent)}
+.ed-body{flex:1;min-width:0;position:relative}
+.ed-text,.ed .ed-ta{font:14px/20px "JetBrains Mono",ui-monospace,Consolas,monospace;font-variant-ligatures:none;letter-spacing:0;
+  tab-size:4;white-space:pre;word-wrap:normal;overflow-wrap:normal;text-align:left;padding:8px;margin:0;border:0;box-sizing:border-box}
+.ed-gnums{font:14px/20px "JetBrains Mono",ui-monospace,Consolas,monospace}
+.ed .ed-ta{position:relative;z-index:1;display:block;width:100%;height:100%;min-height:0;background:transparent;border-radius:0;
+  color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--ink);resize:none;outline:none;overflow:auto}
+.ed .ed-ta::placeholder{-webkit-text-fill-color:var(--mute);color:var(--mute)}
+.ed .ed-ta::selection{background:color-mix(in srgb,var(--brick) 28%,transparent)}
+.ed-hl{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.ed-layer{position:absolute;left:0;top:0;min-width:100%}
+.ed-pre{position:relative;color:var(--ink)}
+.ed-band{position:absolute;left:0;right:0;height:20px;background:color-mix(in srgb,var(--brick) 14%,transparent);display:none}
+.tk-kw{color:var(--kw);font-weight:bold}.tk-bi{color:var(--bi)}.tk-str{color:var(--str)}.tk-fb{color:var(--num)}.tk-num{color:var(--num)}
+.tk-com{color:var(--com);font-style:italic}.tk-def{color:var(--fn);font-weight:bold}.tk-fn{color:var(--fn)}
+/* ==== PYTHON EDITOR CSS: end ==== */
+/* Change folder (save panel): the paste-a-path box and messages. */
+.sv-move label{display:block;font-size:13px;margin-top:10px}
+.sv-move input{display:block;width:100%;margin-top:4px;font:13px/1.4 "JetBrains Mono",ui-monospace,Consolas,monospace;padding:6px 8px;border:1.5px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink)}
+.sv-msg{margin:8px 0 0;font-size:13px}
+.sv-msg.bad{color:var(--brick);font-weight:600}
+/* VS Code parts: the bar over the editor; while linked the editor is read-only (greyed, no caret) but Run works. */
+.vsbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:14px}
+.vs-path{font:13px/1.4 "JetBrains Mono",ui-monospace,Consolas,monospace;overflow-wrap:anywhere;color:var(--mute)}
+.vs-sync{color:var(--mute);font-size:13px}
+.linkb{background:none;border:0;padding:0;color:var(--att);text-decoration:underline;cursor:pointer;font-size:13px}
+.vs-msg{flex-basis:100%;margin:0;font-size:14px}
+.vs-msg.bad{color:var(--brick);font-weight:600}
+.vs-msg .btn{margin-left:6px}
+.ed:has(.ed-ta[readonly]){background:var(--soft)}
+.ed .ed-ta[readonly]{caret-color:transparent}
+.hide{display:none!important}
+body.drawer{overflow:hidden}
+@media(max-width:899px){
+.navin{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"pr fw" "ps fs"}
+.navl,.navr{display:contents}#prevSet,#prev{justify-self:start}#fwd,#fwdSet{justify-self:end}#prevSet,#prev,#fwd,#fwdSet{max-width:100%}
+#setbar{display:none}
+.nav .btn{min-height:36px;padding:6px 10px;font-size:14px}
+}
+@media(max-width:700px){.box{padding:4px 14px 14px}.score div{padding:10px}.score span{font-size:13px}.bar .name{flex-basis:calc(100% - 60px)}.bar .stat{font-size:13px;margin-right:auto}.map{gap:4px 6px;flex-wrap:nowrap}.map .grp{flex:var(--n) 1 0}.map .grp>span{font-size:11px;overflow:hidden}.map .grp>span i{display:none}.map .tiles{gap:2px;flex-wrap:nowrap}.map .tile{flex:1;min-width:0;width:auto;height:10px;border-radius:3px;font-size:0;border-width:1px}.map .tile.cur{outline-width:2px;outline-offset:0}.parthd{flex-wrap:wrap;gap:4px 10px}.parthd b{flex:1}.parthd .first{order:5;flex-basis:100%}.parthd .chev{order:4}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar" id="bar">
+  <div class="barrow">
+    <div class="barleft"><button class="btn small" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Contents" title="Contents">☰</button>
+    <b class="name" id="barTitle"></b></div>
+    <nav class="map" id="map" aria-label="Problems by set"></nav>
+    <span class="stat" id="miniStat" aria-live="polite"></span>
+    <span class="barset" id="barSet"></span>
+    <button type="button" class="saved" id="saved" aria-live="polite" title="Where your answers are saved">Not saved yet</button>
+    <span class="runbadge hide" id="runBadge"><button type="button" class="btn small" id="runWhere"></button><button type="button" class="btn small" id="runStopAll">Stop</button></span>
+  </div>
+</header>
+<div class="shade" id="shade"></div>
+<aside class="side" id="side" aria-label="Contents">
+  <div class="sidetop"><button type="button" class="btn small" id="sideClose" aria-label="Close the contents">✕</button></div>
+  <h3>Your answers file</h3>
+  <div class="savebox"></div>
+  <h3>Labs</h3>
+  <div id="labs"></div>
+  <h3>This lab</h3>
+  <nav id="toc" aria-label="This lab"></nav>
+</aside>
+<main>
+  <div class="box" id="box">
+    <section class="card hide" id="card-start" data-card-id="start">
+      <h1 id="title" tabindex="-1"></h1>
+      <p class="by" id="byline"></p>
+      <div class="md" id="intro"></div>
+      <div class="howto">
+        <h2 class="sub">How this worksheet works</h2>
+        <ol>
+          <li>You see one problem at a time. Type your <b>First attempt</b> in the box. Every change saves by itself to your answers file (where it is: see the box below).</li>
+          <li>Then click <b>Show solution</b> and compare.</li>
+          <li>Say how it went: click <b>I got it right</b> or <b>It needed a fix</b>. The problem turns green (checked) once every part is rated; a part that needed a fix also needs a corrected answer that differs from your first attempt. If your first attempt was wrong, write the corrected answer in the <b>Your corrected answer</b> box that appears. If you got it right, leave that box empty.</li>
+          <li>For code, click <b>Run</b> (or press Ctrl+Enter) to try it. If your program asks for input, type in the black box under it and press Enter. In a code box, Tab indents; press Esc and then Tab to move to the next field.</li>
+          <li id="vsLine" class="hide">Some parts are written in VS Code. Click <b>Open in VS Code</b>: it makes the part's file in your lab folder and opens it. Write your code there and save (Ctrl+S); the page picks it up within a few seconds, and <b>Run</b> works here too.</li>
+          <li id="gradeLine"></li>
+          <li>When you're done, go to <b>Finish</b> and click <b>Ready to submit</b>. The folder with your answers file opens, with the file selected: upload that one file to Canvas. Don't write your name or student ID anywhere.</li>
+          <li>Keep the black window that started this page open while you work. Closing it stops the page; your answers stay in the file.</li>
+        </ol>
+      </div>
+      <button type="button" class="btn pri big" id="begin"></button>
+      <div class="legend"><span><i></i>Not started</span><span><i class="l1"></i>Some parts written</span><span><i class="l2"></i>Attempted</span><span><i class="l3"></i>Checked against the solution</span></div>
+      <div class="savebox"></div>
+      <div class="acts">
+        <button class="btn small" id="reset" type="button">Clear all answers</button>
+        <span class="confirm" id="resetAsk">Erase every answer in your answers file? <button class="btn small pri" id="resetYes" type="button">Yes, erase</button><button class="btn small" id="resetNo" type="button">Cancel</button></span>
+      </div>
+    </section>
+    <div id="sets"></div>
+    <section class="card hide" id="card-finish" data-card-id="finish">
+      <h1 tabindex="-1">Finish</h1>
+      <div class="score">
+        <div><b id="scSets"></b><span>Points (sets complete)</span></div>
+        <div><b id="scAtt"></b><span>Problems attempted</span></div>
+        <div><b id="scDone"></b><span>Problems checked</span></div>
+      </div>
+      <div id="missing"></div>
+      <button type="button" class="btn pri big" id="download">Ready to submit</button>
+      <p class="why hide" id="readyNote" role="status"></p>
+      <div class="savebox" data-nosubmit></div>
+    </section>
+  </div>
+  <footer>Every change saves to your answers file. Ready to submit, on the Finish page, shows you that file to upload.</footer>
+</main>
+<nav class="nav" id="nav" aria-label="Previous and next">
+  <div class="navin">
+    <div class="navl"><button type="button" class="btn" id="prevSet"></button>
+    <button type="button" class="btn pri" id="prev"></button></div>
+    <div class="setbar hide" id="setbar" role="group"></div>
+    <div class="navr"><button type="button" class="btn pri fwd" id="fwd"></button>
+    <button type="button" class="btn fwd" id="fwdSet"></button></div>
+  </div>
+</nav>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const D = /*__DATA__*/null;
+const LAB = D.lab || D.id;
+const KEY = "ws:" + LAB;
+// The launcher (launcher/cisc179.py) fills in the token. Without it this is a --preview page:
+// it shows the lab, keeps answers in this tab only (sessionStorage, so Reload works while looking), and can't Run.
+var TOKEN = "__TOKEN__";
+const SERVED = !TOKEN.startsWith("__") && location.protocol.startsWith("http");
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const probs = D.sets.flatMap(s => s.problems.map(p => ({...p, set: s.n})));
+const allParts = probs.flatMap(p => p.parts);
+
+const keys = ["start", ...probs.map(p => "p" + p.id), "finish"]; // the cards in order; also each one's #address
+const fresh = () => ({parts: {}, last: "start"});
+let st = fresh(), cur = "start";
+if (!SERVED) try { const raw = sessionStorage.getItem(KEY); if (raw) st = Object.assign(st, JSON.parse(raw)); } catch (e) {}
+const ps = l => st.parts[l] || (st.parts[l] = {a: null, s: "", shown: false, mark: null});
+
+// ---- the answers file (format in README step 4). Inside the page a part is {a, s, shown, mark}; a is null until the
+// student types (the box then shows the part's Start text). The file holds what the box shows.
+let otherParts = {};   // labels in the file that this version of the lab doesn't have: kept, never dropped
+function partsFromFile(f) {
+  const parts = {};
+  for (const [l, p] of Object.entries((f && f.parts) || {})) {
+    if (!p || typeof p !== "object") continue;
+    parts[l] = {a: typeof p.attempt === "string" ? p.attempt : null, s: typeof p.solution === "string" ? p.solution : "",
+                shown: p.shown === true, mark: p.mark === "right" || p.mark === "fix" ? p.mark : null};
+    if (typeof p.vscode === "boolean") parts[l].vs = p.vscode;   // a VS Code part: true = linked to its file, false = written here
+  }
+  return parts;
+}
+function applyFile(f) {
+  const parts = partsFromFile(f), known = new Set(allParts.map(x => x.label));
+  st = fresh(); otherParts = {};
+  for (const [l, p] of Object.entries(parts)) { if (known.has(l)) st.parts[l] = p; else otherParts[l] = f.parts[l]; }
+  const page = (f && f.page) || {};
+  if (typeof page.last === "string") st.last = page.last;
+  if (typeof page.qw === "number") st.qw = page.qw;
+}
+function toFile() {
+  const parts = Object.assign({}, otherParts);
+  for (const x of allParts) {
+    const s = st.parts[x.label];
+    if (!s || (s.a == null && !s.s && !s.shown && !s.mark && s.vs == null)) continue;   // never touched
+    parts[x.label] = {attempt: attemptText(x), solution: s.s || "", shown: !!s.shown, mark: s.mark || null};
+    if (x.type === "vscode" && s.vs != null) parts[x.label].vscode = s.vs;   // the code itself is in attempt
+  }
+  return {format: "cisc179-answers", format_version: 1, lab: LAB, lab_version: D.version || "", saved_at: new Date().toISOString(),
+          parts, page: {last: st.last, qw: st.qw || null}};   // "page": where the student was; not graded
+}
+
+// ---- talking to the server. Every /api/ call sends the token (see launcher/cisc179.py, "Security model"). The page is
+// served at /<lab>/, so "api/save" goes to /<lab>/api/save: the launcher knows which lab is asking.
+function api(path, body, keepalive) {
+  const opts = {headers: {"X-Worksheet-Token": TOKEN}, keepalive: !!keepalive};
+  if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  return fetch(path, opts).then(r => {
+    if (r.status === 403) { conn.stale = true; throw new Error("forbidden"); }
+    if (!r.ok) return r.json().catch(() => ({})).then(j => { const e = new Error(j.error || "HTTP " + r.status); e.http = r.status; throw e; });
+    return r.json();
+  });
+}
+const conn = {ok: false, stale: false, loaded: false, path: "", folder: "", savedAt: null, error: ""};
+const clock = d => d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+function showSaved() {
+  const el = $("saved");
+  let text, bad = false;
+  if (!SERVED) text = "Preview: not saved to a file";
+  else if (conn.stale) { text = "The page lost its server. Press F5 to reconnect."; bad = true; }
+  else if (!conn.ok) { text = "Not connected: is the black window still open?"; bad = true; }
+  else if (conn.error) { text = "Not saved: " + conn.error; bad = true; }
+  else text = conn.savedAt ? "Saved " + clock(conn.savedAt) : "Not saved yet";
+  el.textContent = text; el.classList.toggle("bad", bad);
+  el.title = conn.path ? "Saved to " + conn.path + " (click for details)" : "Where your answers are saved";
+  document.querySelectorAll(".savebox").forEach(b => {
+    if (!b.firstChild) b.innerHTML = `<b>Your answers file</b><code class="sv-path"></code><span class="sv-time"></span>
+      <div class="acts"><button type="button" class="btn small" data-do="open">Open folder</button><button type="button" class="btn small" data-do="folder" title="Keep this lab's files in another folder">Change folder</button>${b.hasAttribute("data-nosubmit") ? "" : '<button type="button" class="btn small pri" data-do="submit">Ready to submit</button>'}</div>
+      <div class="sv-move hide"><label>Paste the path of the folder to use (in Explorer, click the address bar and copy it; on a Mac, hold Option and choose Copy as Pathname):<input type="text" class="sv-in" spellcheck="false" autocomplete="off"></label>
+        <div class="acts"><button type="button" class="btn small pri" data-do="move">Move my files there</button><button type="button" class="btn small" data-do="movecancel">Cancel</button></div></div>
+      <p class="sv-msg hide" role="status"></p>`;
+    b.querySelector(".sv-path").textContent = SERVED ? conn.path || "…" : "None: this is a preview. Start the page with cisc179.py to save.";
+    const t = b.querySelector(".sv-time"); t.textContent = SERVED ? text : ""; t.classList.toggle("why", bad);
+    b.querySelector('[data-do="open"]').disabled = !(SERVED && conn.ok);
+    b.querySelector('[data-do="folder"]').disabled = !(SERVED && conn.ok && conn.loaded && !conn.stale);
+  });
+  updateRunButtons();
+  allParts.forEach(x => { if (x.type === "vscode") vsUpdate(x); });
+}
+
+// Saves run one after another, each sending the latest state, so an older save never lands after a newer one.
+let saveT = null, dirty = false, chain = Promise.resolve(true);
+function write() {
+  clearTimeout(saveT); saveT = null;
+  if (!SERVED) {
+    try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
+    dirty = false; showSaved(); return Promise.resolve(true);
+  }
+  if (!conn.loaded) return Promise.resolve(false);   // never overwrite a file we couldn't read
+  chain = chain.then(() => {
+    dirty = false;
+    return api("api/save", toFile()).then(r => {
+      conn.ok = true; conn.error = ""; conn.path = r.path; conn.savedAt = new Date(); showSaved(); return true;
+    }).catch(e => {
+      dirty = true; if (e.http) { conn.ok = true; conn.error = e.message; } else conn.ok = false;
+      showSaved(); return false;
+    });
+  });
+  return chain;
+}
+function save() { dirty = true; clearTimeout(saveT); saveT = setTimeout(write, SERVED ? 400 : 300); }
+addEventListener("pagehide", () => {
+  if (!saveT && !dirty) return;
+  if (!SERVED) { write(); return; }
+  if (conn.loaded && !conn.stale) api("api/save", toFile(), true).catch(() => {});   // keepalive: finishes after the tab closes
+});
+function ping() {
+  if (!SERVED || conn.stale) return;
+  api("api/ping").then(() => { const was = conn.ok; conn.ok = true; if (!was) showSaved(); if (dirty && !saveT) write(); })
+    .catch(() => { const was = conn.ok; conn.ok = false; if (was || conn.stale) showSaved(); });
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+
+// ---- table editor: a text part whose starting text has a Markdown table gets a grid to type in. The textarea stays
+// (hidden) and keeps the whole answer as Markdown, so saving, "attempted", the fix check and grading work unchanged.
+// Anything outside the table goes in the box under the grid. An empty cell that started as "?" is saved as "?".
+const SEP_ROW = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/;
+const cellsOf = line => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
+const rowOf = cells => "| " + cells.map(c => c.replace(/\|/g, "\\|")).join(" | ") + " |";
+function parseTable(text) {
+  const lines = String(text).replace(/\r/g, "").split("\n");
+  const i = lines.findIndex((l, n) => /^\s*\|/.test(l) && SEP_ROW.test(lines[n + 1] || ""));
+  if (i < 0) return null;
+  let j = i + 2;
+  while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
+  const head = cellsOf(lines[i]);
+  return {pre: lines.slice(0, i).join("\n").replace(/\n$/, ""), head, sep: lines[i + 1],
+          rows: lines.slice(i + 2, j).map(l => { const c = cellsOf(l); while (c.length < head.length) c.push(""); return c; }),
+          rest: lines.slice(j).join("\n").replace(/^\n/, "")};
+}
+function makeTable(ta, tpl, name) {
+  const box = document.createElement("div"); box.className = "tged";
+  ta.classList.add("hide"); ta.after(box);
+  let t;
+  const asked = (i, j) => !!tpl.rows[i] && tpl.rows[i][j] === "?";
+  const markdown = () => {
+    const rows = t.rows.slice();
+    while (rows.length > tpl.rows.length && rows[rows.length - 1].every(c => !c.trim())) rows.pop();   // unused added rows
+    const table = [rowOf(t.head), t.sep, ...rows.map((r, i) => rowOf(r.map((c, j) => !c && asked(i, j) ? "?" : c)))].join("\n");
+    return (t.pre ? t.pre + "\n\n" : "") + table + (t.rest ? "\n\n" + t.rest : "");
+  };
+  const write = () => { ta.value = markdown(); ta.dispatchEvent(new Event("input", {bubbles: true})); };
+  const title = c => esc(c).replace(/`([^`]*)`/g, "<code>$1</code>");
+  const wide = v => `calc(${Math.min(32, Math.max(3, v.length))}ch + 18px)`;   // a cell is as wide as its text
+  function draw() {
+    box.innerHTML = `<div class="tw"><table><thead><tr>${t.head.map(c => `<th scope="col">${title(c)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r, i) =>
+      `<tr>${t.head.map((h, j) => { const v = asked(i, j) && r[j] === "?" ? "" : r[j] || "";
+        return `<td><input type="text" data-r="${i}" data-c="${j}" value="${esc(v)}" placeholder="${asked(i, j) ? "?" : ""}" style="min-width:${wide(v)}" spellcheck="false" autocomplete="off" aria-label="${esc(`${name}, row ${i + 1}, ${h.replace(/`/g, "")}`)}"></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="acts"><button type="button" class="btn small" data-row="add">+ Add row</button><button type="button" class="btn small" data-row="del"${t.rows.length > tpl.rows.length ? "" : " disabled"}>Remove last row</button></div>
+      <label class="tgrest">Rest of your answer (if the question asks for more)<textarea spellcheck="true"></textarea></label>`;
+    box.querySelector("textarea").value = t.rest;
+  }
+  function load() {
+    t = parseTable(ta.value) || {pre: "", head: tpl.head, sep: tpl.sep, rows: tpl.rows.map(r => r.slice()), rest: ta.value};
+    draw();
+  }
+  box.addEventListener("input", e => {
+    e.stopPropagation();   // only the hidden textarea's own input event saves
+    const el = e.target;
+    if (el.tagName === "TEXTAREA") t.rest = el.value;
+    else { t.rows[el.dataset.r][el.dataset.c] = el.value; el.style.minWidth = wide(el.value); }
+    write();
+    if (el.tagName === "TEXTAREA") grow(el);
+  });
+  box.addEventListener("keydown", e => {   // Enter and the up and down arrows move within a column
+    const el = e.target, step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (el.tagName !== "INPUT" || !step || e.isComposing) return;
+    e.preventDefault();
+    const next = box.querySelector(`input[data-r="${+el.dataset.r + step}"][data-c="${el.dataset.c}"]`);
+    if (next) { next.focus(); next.select(); }
+  });
+  box.addEventListener("click", e => {
+    const b = e.target.closest("[data-row]"); if (!b) return;
+    if (b.dataset.row === "add") t.rows.push(t.head.map(() => "")); else t.rows.pop();
+    const add = b.dataset.row === "add";
+    draw(); write(); growIn(box);
+    (add ? box.querySelector(`input[data-r="${t.rows.length - 1}"]`) : box.querySelector('[data-row="add"]')).focus();
+  });
+  load();
+  return {refresh: load, layout: () => growIn(box), focus: () => box.querySelector("input").focus()};
+}
+
+// ---- status
+const R = D.rules;
+const attemptText = part => { const v = ps(part.label).a; return v == null ? part.prefill : v; };
+// Same checks as grade_worksheet.py check_answer, so "attempted" here means it counts there.
+const compact = t => t.normalize("NFKC").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, "");
+function whyNot(part) {
+  const body = compact(attemptText(part));
+  if (!body) return "empty";
+  if (body === compact(part.prefill)) return "Change the starting text to count it.";
+  const key = body.toLowerCase();
+  if ((R.allowedShort[part.label] || []).some(a => compact(a).toLowerCase() === key)) return "";
+  if (R.placeholders.some(a => compact(a).toLowerCase() === key)) return "A placeholder doesn't count. Write your real answer.";
+  if (body.length < R.minLength) return `Too short to count yet. Write at least ${R.minLength} characters (not counting spaces).`;
+  const pid = part.label.split("(")[0];
+  if ((R.starter[pid] || []).some(s => compact(s) === body)) return "That's the starter code unchanged. Change it to count it.";
+  return "";
+}
+const partAtt = part => whyNot(part) === "";
+// A corrected answer counts once it isn't empty and differs from the first attempt (the box starts as a copy of it). In
+// code, indentation counts as a change but trailing spaces and outer blank lines don't; in text, spacing doesn't.
+const sameText = (part, t) => part.type === "text" ? compact(t) : t.replace(/\r/g, "").replace(/[ \t]+$/gm, "").replace(/^\n+|\n+$/g, "");
+const fixWritten = part => { const s = ps(part.label).s; return s.trim() !== "" && sameText(part, s) !== sameText(part, attemptText(part)); };
+const partDone = part => { const x = ps(part.label); return partAtt(part) && x.shown && (x.mark === "right" || (x.mark === "fix" && fixWritten(part))); };
+function probState(p) {
+  const n = p.parts.length, a = p.parts.filter(partAtt).length, d = p.parts.filter(partDone).length;
+  if (d === n) return {k: "done", a, d, n, label: "Checked ✓"};
+  if (a === n) return {k: "att", a, d, n, label: n > 1 ? `Attempted · ${d} of ${n} checked` : "Attempted"};
+  if (a > 0) return {k: "some", a, d, n, label: `${a} of ${n} parts attempted`};
+  return {k: "none", a, d, n, label: "Not started"};
+}
+// Attempted and the solution shown, but not rated yet (or "needed a fix" with the corrected answer not changed): not checked.
+const toRate = part => { const x = ps(part.label); return partAtt(part) && x.shown && !partDone(part); };
+function partPill(part) {
+  if (partDone(part)) return ["done", "✓ Checked"];
+  if (toRate(part)) return ["rate", ps(part.label).mark === "fix" ? "◐ Attempted · write the fix" : "◐ Attempted · rate it"];
+  if (partAtt(part)) return ["att", "◐ Attempted"];
+  return ["", "○ Not started"];
+}
+const ICON = {none: "○", some: "◔", att: "◐", done: "✓"};
+function setState(s) {
+  const n = s.problems.filter(p => ["att", "done"].includes(probState(p).k)).length;
+  const rule = R.sets[s.n] || {needed: 1, points: 1}, met = n >= rule.needed;
+  return {n, rule, met, text: `${Math.min(n, rule.needed)} of ${rule.needed} problem${rule.needed > 1 ? "s" : ""} completed${met ? " ✓" : ""}`};
+}
+// In a set that is already complete, the problems not yet attempted are extra practice.
+const isExtra = (p, set) => set.met && ["none", "some"].includes(probState(p).k);
+// The part that is open on arriving at a card: the first not attempted, else the first not checked, else none.
+const partToOpen = p => p.parts.find(x => !partAtt(x)) || p.parts.find(x => !partDone(x)) || null;
+// The score, as Finish and the top bar show it. points = the sets complete (grade_worksheet.py's score).
+function tally() {
+  let points = 0, attempted = 0, checked = 0;
+  const sets = {}, missing = [];
+  for (const s of D.sets) {
+    const set = setState(s);
+    sets[s.n] = {attempted: set.n, needed: set.rule.needed, met: set.met, points: set.met ? set.rule.points : 0};
+    if (set.met) points += set.rule.points; else missing.push(s.n);
+    for (const p of s.problems) { const k = probState(p).k; if (k === "att" || k === "done") attempted++; if (k === "done") checked++; }
+  }
+  return {points, total: Object.values(R.sets).reduce((a, r) => a + r.points, 0), attempted, checked, problems: probs.length,
+          sets, missing, done: probs.filter(p => ["att", "done"].includes(probState(p).k)).map(p => p.id)};
+}
+// For tests (tests/page_score.py) and step 4: the score this page gives an answers file, without showing it.
+window.CISC179 = {
+  score(file) { const keep = st; st = fresh(); st.parts = partsFromFile(file); try { return tally(); } finally { st = keep; } },
+  answers: () => toFile(), lab: LAB, version: D.version || ""
+};
+
+// ---- python highlighting for code blocks
+const PY = /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(def|return|if|elif|else|while|for|in|and|or|not|import|from|as|True|False|None|break|continue|pass|class|try|except|finally|with|lambda|global|is)\b|\b([A-Za-z_]\w*)(?=\()|\b(\d+(?:\.\d+)?)\b/g;
+function hl(code) {
+  let out = "", last = 0;
+  code.replace(PY, (m, c, s, k, f, n, i) => {
+    out += esc(code.slice(last, i));
+    const cls = c ? "c" : s ? "s" : k ? "k" : f ? "f" : "nu";
+    out += `<span class="${cls}">${esc(m)}</span>`;
+    last = i + m.length;
+    return m;
+  });
+  return out + esc(code.slice(last));
+}
+function finish(root) {
+  root.querySelectorAll("pre > code").forEach(c => {
+    if (c.classList.contains("language-python")) c.innerHTML = hl(c.textContent);
+    else c.parentElement.classList.add("out");
+  });
+  root.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("tw")) { const w = document.createElement("div"); w.className = "tw"; t.replaceWith(w); w.appendChild(t); } });
+}
+
+// ---- render
+const named = p => `P${p.id}${p.title ? " " + p.title : ""}`;
+const byData = (root, attr, value) => root.querySelector(`[data-${attr}="${CSS.escape(value)}"]`);
+function render() {
+  document.title = D.title;
+  $("title").textContent = D.title;
+  $("barTitle").textContent = $("barTitle").title = D.title;
+  $("byline").textContent = D.byline;
+  $("intro").innerHTML = D.intro_html;
+  const need = [...new Set(Object.values(R.sets).map(r => r.needed))], total = Object.values(R.sets).reduce((a, r) => a + r.points, 0);
+  const per = need.length === 1 ? `<b>${need[0]} problem${need[0] > 1 ? "s" : ""} per set</b>` : "<b>the number of problems shown on each set</b>";
+  $("gradeLine").innerHTML = `How this is graded: attempt at least ${per} (every part of it), for a total of ${total} points. The rest are extra practice. A part counts once its box turns blue.`;
+  $("vsLine").classList.toggle("hide", !allParts.some(x => x.type === "vscode"));
+  $("begin").textContent = `Start with P${probs[0].id} →`;
+  $("begin").dataset.card = "p" + probs[0].id;
+  $("map").innerHTML = D.sets.map(s => `<div class="grp" data-set="${s.n}" style="--n:${s.problems.length}"><span title="${esc(s.title)}"><i>Set </i>${s.n}</span><div class="tiles">${s.problems.map(p => `<button type="button" class="tile" data-card="p${esc(p.id)}">${esc(p.id)}</button>`).join("")}</div></div>`).join("");
+  renderLabs();
+  const item = (key, text) => `<button type="button" class="item" data-card="${esc(key)}"><span class="ic" aria-hidden="true"></span><span class="tx">${esc(text)}</span><span class="tag hide">extra</span><span class="sr"></span></button>`;
+  $("toc").innerHTML = item("start", "Start") + D.sets.map(s => `<h4 data-set="${s.n}">Set ${s.n}: ${esc(s.title)}</h4>${s.problems.map(p => item("p" + p.id, named(p))).join("")}`).join("") + "<h4></h4>" + item("finish", "Finish");
+  if (runner.running) stopRun();   // the boxes are about to be rebuilt
+  closeStream(); runner.running = false; runner.box = null;
+  $("sets").innerHTML = D.sets.map(s => s.problems.map(p => probHTML(p, s)).join("")).join("");
+  finish($("sets"));
+  finish($("intro"));
+  editors.clear();
+  document.querySelectorAll("textarea[data-code]").forEach(t => editors.set(t.id, makeEditor(t)));
+  document.querySelectorAll("textarea[data-f]:not([data-code])").forEach(t => {
+    const x = partOf(t), tpl = parseTable(x.prefill);
+    if (tpl) editors.set(t.id, makeTable(t, tpl, `Part ${x.label} ${t.dataset.f === "a" ? "first attempt" : "corrected answer"}`));
+  });
+  showSaved();
+}
+function probHTML(p, s) {
+  const single = p.parts.length === 1;
+  return `<article class="card prob hide" id="p-${esc(p.id)}" data-card-id="p${esc(p.id)}">
+    <p class="setline" data-setline="${s.n}"></p>
+    <div class="phead"><h2 tabindex="-1"><span>P${esc(p.id)}</span>${p.kind ? `<span class="kind">${esc(p.kind)}</span>` : ""}<span class="ptitle">${esc(p.title)}</span></h2><span class="pst"></span></div>
+    <div class="split">
+      <section class="qpane${p.video || p.stem_html.trim() ? "" : " nostem"}" aria-label="Question">
+        ${p.video ? `<p class="video">${esc(p.video)}</p>` : ""}
+        <div class="md">${p.stem_html}</div>
+        ${single ? (p.parts[0].prompt_html.trim() ? `<div class="md qsingle">${p.parts[0].prompt_html}</div>` : "")
+          : p.parts.map(x => `<div class="q" data-q="${esc(x.label)}"><b>Part ${esc(x.short)}</b><div class="md">${x.prompt_html}</div></div>`).join("")}
+      </section>
+      <div class="divider" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Width of the question column" aria-valuemin="25" aria-valuemax="70" aria-valuenow="44" title="Drag to resize · double-click to reset"></div>
+      <section class="wpane" aria-label="Your work">${p.parts.map(x => partHTML(x, single)).join("")}</section>
+    </div>
+  </article>`;
+}
+// The first line of a question, shown in a part's header.
+function firstLine(html) {
+  const d = document.createElement("div"); d.innerHTML = html;
+  let el = d.firstElementChild; if (!el) return {text: "", code: false};
+  if (/^(UL|OL)$/.test(el.tagName) && el.firstElementChild) el = el.firstElementChild;
+  return {text: el.textContent.trim().split("\n")[0], code: el.tagName === "PRE"};
+}
+// Under each code box: Run, Stop, the run status and the terminal (shown from the first run). id = the box's id.
+function runnerHTML(id) {
+  const e = esc(id);
+  return `<div class="runrow"><button type="button" class="btn small runb" data-run="${e}">▶ Run</button><button type="button" class="btn small" data-stop="${e}" disabled>Stop</button><span class="runst" data-runst="${e}"></span></div>
+      <p class="errl hide" data-errl="${e}"></p>
+      <div class="term hide" data-term="${e}" aria-label="Program output and input"><span class="out" aria-live="polite"></span><input class="tline" type="text" hidden spellcheck="false" autocomplete="off" aria-label="Type input for your program, then press Enter"></div>`;
+}
+// A VS Code part's bar: Open in VS Code, when the file last changed, its path (with Copy), Write it here instead.
+function vsHTML(x) {
+  const l = esc(x.label);
+  return `<div class="vsbar" data-vs="${l}"><button type="button" class="btn small pri" data-vsopen="${l}">Open in VS Code</button><span class="vs-sync"></span>
+      <button type="button" class="linkb" data-vsunlink="${l}">Write it here instead</button>
+      <code class="vs-path"></code><button type="button" class="btn small" data-vscopy="${l}">Copy path</button><p class="vs-msg hide" role="status"></p></div>`;
+}
+function partHTML(x, single) {
+  const s = ps(x.label), code = x.type !== "text", vs = x.type === "vscode", mono = code || /\|/.test(x.prefill);
+  const codeAttr = code ? " data-code" : "";
+  const kindNote = vs ? "VS Code" : code ? "Code" : "Text";
+  const first = single ? null : firstLine(x.prompt_html);
+  return `<div class="part${single ? " single" : " acc closed"}" data-label="${esc(x.label)}">
+    ${single ? "" : `<h3><button type="button" class="parthd" aria-expanded="false" aria-controls="b-${esc(x.label)}"><b>Part ${esc(x.short)}</b><span class="first${first.code ? " mono" : ""}">${esc(first.text)}</span><span class="pill"></span>${CHEV}</button></h3>`}
+    <div class="partbody" id="b-${esc(x.label)}">
+    <div class="md pin">${x.prompt_html}</div>
+    <div class="blk attblk">
+      <label class="blkhd" for="a-${esc(x.label)}"><span>${single ? "" : esc(x.short) + " "}First attempt</span><small>${kindNote}</small></label>
+      ${vs ? vsHTML(x) : ""}<textarea id="a-${esc(x.label)}" class="${mono ? "mono" : ""}" data-f="a"${codeAttr}${vs && s.vs !== false ? " readonly" : ""} spellcheck="${!code}" placeholder="${code ? "# Type your code here" : "Type your answer here"}">${esc(attemptText(x))}</textarea>
+      <p class="why hide"></p>
+      ${code ? runnerHTML("a-" + x.label) : ""}
+    </div>
+    <div class="acts">
+      <button type="button" class="btn" data-act="show">${s.shown ? "Hide solution" : "Show solution"}</button>
+      <span class="nudge hide">Write a first attempt before you look. A guess counts. <button type="button" class="btn small" data-act="force">Show anyway</button></span>
+    </div>
+    <div class="blk sol${s.shown ? "" : " hide"}">
+      <h4 class="blkhd">Solution${single ? "" : " " + esc(x.short)}</h4>
+      <div class="md">${x.solution_html}</div>
+      <div class="ask"><hr><span>How did your first attempt go?</span><div>
+        <button type="button" class="btn small${s.mark === "right" ? " on" : ""}" data-act="right" aria-pressed="${s.mark === "right"}">I got it right</button>
+        <button type="button" class="btn small${s.mark === "fix" ? " on fix" : ""}" data-act="fix" aria-pressed="${s.mark === "fix"}">It needed a fix</button>
+      </div></div>
+    </div>
+    <div class="blk fixblk${s.shown && s.mark === "fix" ? "" : " hide"}" data-fixbox>
+      <label class="blkhd" for="s-${esc(x.label)}"><span>${single ? "" : esc(x.short) + " "}Your corrected answer</span></label>
+      <textarea id="s-${esc(x.label)}" class="${mono ? "mono" : ""}" data-f="s"${codeAttr} spellcheck="${!code}" placeholder="${code ? "# Write the corrected code here" : "Write the corrected answer here"}">${esc(s.s)}</textarea>
+      ${code ? runnerHTML("s-" + x.label) : ""}
+    </div>
+    </div>
+  </div>`;
+}
+
+function refresh() {
+  let pts = 0, att = 0, done = 0;
+  const missing = [], rate = [];
+  for (const s of D.sets) {
+    const set = setState(s);
+    if (set.met) pts += set.rule.points; else missing.push({s, more: set.rule.needed - set.n});
+    document.querySelectorAll(`.grp[data-set="${s.n}"], #toc h4[data-set="${s.n}"]`).forEach(g => g.classList.toggle("met", set.met));
+    document.querySelectorAll(`[data-setline="${s.n}"]`).forEach(l => { l.textContent = `Set ${s.n}: ${s.title} · ${set.text}`; l.classList.toggle("met", set.met); });
+    for (const p of s.problems) {
+      const state = probState(p), extra = isExtra(p, set), key = "p" + p.id;
+      if (state.k === "att" || state.k === "done") att++;
+      if (state.k === "done") done++;
+      if (p.parts.some(toRate)) rate.push(p);
+      const tile = byData($("map"), "card", key);
+      tile.className = `tile ${state.k}${extra ? " extra" : ""}`;
+      tile.title = `${named(p)}: ${state.label}${extra ? ", extra" : ""}`; tile.setAttribute("aria-label", tile.title);
+      const item = byData($("toc"), "card", key);
+      item.className = "item " + state.k;
+      item.querySelector(".ic").textContent = ICON[state.k];
+      item.querySelector(".tag").classList.toggle("hide", !extra);
+      item.querySelector(".sr").textContent = state.label;
+      const card = $("p-" + p.id);
+      card.classList.remove("s-none", "s-some", "s-att", "s-done"); card.classList.add("s-" + state.k);
+      card.querySelector(".pst").textContent = state.label;
+      for (const x of p.parts) {
+        const el = byData(card, "label", x.label);
+        const pill = el.querySelector(".pill");
+        if (pill) {
+          const [c, t] = partPill(x), hd = el.querySelector(".parthd"); pill.className = "pill " + c; pill.textContent = t;
+          hd.classList.toggle("p-done", c === "done"); hd.classList.toggle("p-att", c === "att" || c === "rate");
+        }
+        el.querySelector('textarea[data-f="a"]').classList.toggle("filled", partAtt(x));
+        const why = whyNot(x), w = el.querySelector(".why");
+        w.textContent = why === "empty" ? "" : why;
+        w.classList.toggle("hide", why === "" || why === "empty");
+      }
+    }
+  }
+  const t = tally(), T = t.total, P = t.problems;   // the same numbers CISC179.score() gives the answers file
+  pts = t.points; att = t.attempted; done = t.checked;
+  $("scSets").innerHTML = `${pts}<small> / ${T}</small>`;
+  $("scAtt").innerHTML = `${att}<small> / ${P}</small>`;
+  $("scDone").innerHTML = `${done}<small> / ${P}</small>`;
+  const stat = `${pts}/${T} points · ${att}/${P} problems attempted`;
+  if ($("miniStat").textContent !== stat) $("miniStat").innerHTML = `<span>${pts}/${T} points</span><span class="sep"> · </span><span>${att}/${P} problems attempted</span>`;
+  labStat = stat; if ($("labProg")) $("labProg").textContent = stat;
+  $("missing").innerHTML = missing.length
+    ? `<h2 class="sub">Sets still missing</h2><ul class="missing">${missing.map(({s, more}) => `<li><button type="button" class="btn" data-card="p${esc(s.problems[0].id)}">Set ${s.n}: ${esc(s.title)} · attempt ${more} more problem${more > 1 ? "s" : ""}</button></li>`).join("")}</ul>`
+    : '<p class="allmet">Every set is complete ✓</p>';
+  if (rate.length) $("missing").innerHTML += `<h2 class="sub">Still to rate</h2><p>You looked at the solution but didn't say how your first attempt went, or said it needed a fix and haven't changed the corrected answer yet. Rating doesn't change your points; it turns the problem green.</p><ul class="missing">${rate.map(p => `<li><button type="button" class="btn" data-card="p${esc(p.id)}">${esc(named(p))}</button></li>`).join("")}</ul>`;
+  refreshCurrent();
+}
+
+// What depends on which card is shown: the highlights, the card's edge colour, the buttons and the set bar.
+function refreshCurrent() {
+  document.querySelectorAll("#map [data-card], #toc [data-card]").forEach(b => {
+    const on = b.dataset.card === cur; b.classList.toggle("cur", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  const i = keys.indexOf(cur), p = probs.find(p => "p" + p.id === cur) || null;
+  const si = cur === "start" ? -1 : cur === "finish" ? D.sets.length : D.sets.findIndex(s => s.n === p.set);
+  $("box").className = "box" + (p ? " wide" : "");
+  const button = (id, key, text) => { const b = $(id); b.textContent = text; b.disabled = !key; if (key) b.dataset.card = key; else delete b.dataset.card; };
+  const cardName = key => key === "start" ? "Start" : key === "finish" ? "Finish" : named(probs[keys.indexOf(key) - 1]);
+  const prev = keys[i - 1], next = keys[i + 1];
+  button("prev", prev, prev ? "← " + cardName(prev) : "← Back");
+  button("fwd", next, next ? cardName(next) + " →" : "Next →");
+  const before = D.sets[si - 1], after = D.sets[si + 1];
+  button("prevSet", before && "p" + before.problems[0].id, before ? `← Set ${before.n}` : "← Previous set");
+  const s = p && D.sets[si], set = p && setState(s);
+  // The Set → button: the next set's first problem, or Finish from a problem in the last set.
+  if (after) button("fwdSet", "p" + after.problems[0].id, `Set ${after.n} →`);
+  else button("fwdSet", p && "finish", p ? "Finish →" : "Next set →");
+  ["prev", "fwd", "prevSet", "fwdSet"].forEach(id => $(id).title = $(id).textContent);
+
+  showRunBadge();
+  const bs = $("barSet"); bs.textContent = p ? `Set ${s.n}: ${s.title} · ${set.text}` : ""; bs.classList.toggle("met", !!p && set.met);
+  const bar = $("setbar");
+  bar.classList.toggle("hide", !p);
+  if (!p) { bar.innerHTML = ""; return; }
+  const had = bar.contains(document.activeElement) && document.activeElement.dataset.card;
+  bar.classList.toggle("met", set.met);
+  bar.setAttribute("aria-label", `Set ${s.n} · ${set.text}`);
+  bar.innerHTML = `<div class="tiles">${s.problems.map(q => {
+    const state = probState(q), extra = isExtra(q, set), on = q.id === p.id, label = esc(`${named(q)}: ${state.label}${extra ? ", extra" : ""}`);
+    return `<button type="button" class="tile ${state.k}${extra ? " extra" : ""}${on ? " cur" : ""}" data-card="p${esc(q.id)}" title="${label}" aria-label="${label}"${on ? ' aria-current="page"' : ""}>${esc(q.id)}${extra ? "<small>extra</small>" : ""}</button>`;
+  }).join("")}</div>`;
+  if (had) byData(bar, "card", had).focus({preventScroll: true});
+}
+
+// ---- which card is shown
+const fromHash = () => { const k = location.hash.slice(1); return keys.includes(k) ? k : null; };
+function show(key, moveFocus) {
+  cur = key; st.last = key;
+  drawer(false);
+  document.querySelectorAll(".card").forEach(c => c.classList.toggle("hide", c.dataset.cardId !== key));
+  const card = byData(document, "card-id", key);
+  const p = probs.find(p => "p" + p.id === key);
+  document.body.classList.toggle("probmode", !!p);
+  card.querySelectorAll(".qpane,.wpane").forEach(el => el.scrollTop = 0);
+  if (p && p.parts.length > 1) { const open = partToOpen(p); p.parts.forEach(x => setPart(x.label, x === open)); }
+  $("readyNote").classList.add("hide");
+  refresh();
+  growIn(card);
+  const side = $("side"), a = $("toc").querySelector(".cur").getBoundingClientRect(), b = side.getBoundingClientRect();
+  if (a.top < b.top || a.bottom > b.bottom) side.scrollTop += a.top - b.top - b.height / 3;
+  scrollTo({top: 0, behavior: "instant"});
+  if (moveFocus) card.querySelector("[tabindex]").focus({preventScroll: true});
+  save();
+  vsSync(vsOnScreen());
+}
+// Navigation goes through the address, so Reload stays put and the browser's Back button works.
+function go(key) {
+  if (key !== cur) { location.hash = key; return; }
+  drawer(false); scrollTo({top: 0, behavior: "instant"});
+  byData(document, "card-id", key).querySelector("[tabindex]").focus({preventScroll: true});
+}
+addEventListener("hashchange", () => { const k = fromHash() || "start"; if (k !== cur) show(k, true); });
+// Draw the page on the card in the address, else the one last viewed, else Start.
+function boot() {
+  render();
+  if (st.qw) setQw(st.qw, true);
+  const k = fromHash() || (keys.includes(st.last) ? st.last : "start");
+  try { history.replaceState(null, "", "#" + k); } catch (e) { location.hash = k; }
+  show(k, false);
+}
+// ---- the lab list, from the launcher: GET api/session at start, then api/labs when the drawer opens and every minute.
+// This lab opens its Start; another lab is a link to its own page (/<lab>/). "Updated" switches a lab to its newest version.
+let labList = [], labInfo = {source: null, launcher_update: ""}, labStat = "", labSig = "";
+const labHref = id => "/" + encodeURIComponent(id) + "/";   // a lab's page
+function renderLabs() {
+  const list = labList.length ? labList : [{lab: LAB, title: D.title, available: true}];
+  const mine = list.find(l => l.lab === LAB);
+  let h = labInfo.launcher_update ? `<p class="labnote new">${esc(labInfo.launcher_update)}</p>` : "";
+  if (labInfo.source && labInfo.source.message) h += `<p class="labnote">${esc(labInfo.source.message)}</p>`;
+  h += list.map(l => {
+    const me = l.lab === LAB, prog = me ? labStat : l.available ? l.progress || "" : "Needs the internet the first time you open it";
+    const tx = `<span class="tx">${esc(l.title || l.lab)}<span class="prog"${me ? ' id="labProg"' : ""}>${esc(prog)}</span></span>`;
+    const head = me ? `<button type="button" class="item cur" data-card="start" aria-current="page">${tx}</button>`
+      : l.available ? `<a class="item" href="${labHref(l.lab)}">${tx}</a>` : `<div class="item off">${tx}</div>`;
+    const upd = l.updated ? `<div class="upd"><button type="button" class="btn small" data-update="${esc(l.lab)}">! Updated: click to update</button>`
+      + (l.note ? `<p>${esc(l.note)}</p>` : "") + `<p class="updmsg hide" role="status"></p></div>` : "";
+    return `<div class="labitem" data-lab="${esc(l.lab)}">${head}${upd}</div>`;
+  }).join("");
+  $("labs").innerHTML = h;
+  const flag = !!(mine && mine.updated) || !!labInfo.launcher_update;
+  $("menu").classList.toggle("flag", flag);
+  $("menu").setAttribute("aria-label", flag ? "Contents (news in the lab list)" : "Contents");
+}
+function takeLabs(r) {
+  if (!r || !Array.isArray(r.labs)) return;
+  const sig = JSON.stringify([r.labs, r.source, r.launcher_update]);
+  if (sig === labSig) return;   // unchanged: don't rebuild buttons under the student's mouse
+  labSig = sig; labList = r.labs; labInfo = {source: r.source || null, launcher_update: r.launcher_update || ""};
+  renderLabs();
+}
+function loadLabs() { if (SERVED && !conn.stale) api("api/labs").then(takeLabs).catch(() => {}); }
+// Update a lab: this lab's answers are saved first, then the launcher downloads the new version and the page reloads
+// with it (answers are kept: they're tied to part labels). Another lab: update it, then go to it.
+async function updateLab(id, btn) {
+  const msg = btn.closest(".upd").querySelector(".updmsg");
+  btn.disabled = true; msg.classList.remove("hide", "bad"); msg.textContent = "Getting the new version…";
+  if (id === LAB) await write();
+  try { await api(id === LAB ? "api/update" : labHref(id) + "api/update", {}); }
+  catch (e) { msg.textContent = e.message; msg.classList.add("bad"); btn.disabled = false; return; }
+  if (id === LAB) { conn.loaded = false; location.reload(); } else location.href = labHref(id);
+}
+// Served: read the answers file and the session (file path, lab list) first. If the file can't be read, the page still
+// opens but never saves, so it can't overwrite answers it didn't load.
+function start() {
+  if (!SERVED) { boot(); return; }
+  Promise.all([api("api/state"), api("api/session")]).then(([file, session]) => {
+    if (file && file.format === "cisc179-answers") applyFile(file);
+    else if (file && Object.keys(file).length) throw new Error("not an answers file");
+    takeLabs(session); conn.path = session.answers_path || ""; conn.folder = session.folder || ""; vsFiles = session.files || {};
+    if (file && file.saved_at) conn.savedAt = new Date(file.saved_at);
+    conn.ok = conn.loaded = true;
+  }).catch(e => { conn.ok = false; conn.error = "couldn't read your answers file (" + e.message + "). Press F5 to try again."; })
+    .then(() => { boot(); setInterval(ping, 5000); setInterval(() => vsSync(vsOnScreen()), VS_POLL_MS); setInterval(loadLabs, 60000); });
+}
+
+function setPart(label, open) {
+  const el = byData($("sets"), "label", label);
+  el.classList.toggle("closed", !open);
+  byData($("sets"), "q", label).classList.toggle("on", open);
+  el.querySelector(".parthd").setAttribute("aria-expanded", open);
+  if (open) { growIn(el); if (el.querySelector(".vsbar")) vsSync(vsOnScreen()); }
+}
+function drawer(open) {
+  const was = document.body.classList.contains("drawer");
+  document.body.classList.toggle("drawer", open);
+  $("menu").setAttribute("aria-expanded", open);
+  if (open) { $("toc").querySelector(".cur").focus({preventScroll: true}); if (!was) loadLabs(); }
+  else if (was && $("side").contains(document.activeElement)) $("menu").focus();
+}
+
+// A box can only be measured while it's on screen, so this runs again whenever one appears.
+function grow(t) {
+  if (editors.has(t.id)) { editors.get(t.id).layout(); return; }   // a code or table editor sizes itself
+  if (!t.offsetParent) return; t.style.height = "auto"; t.style.height = Math.max(96, t.scrollHeight + 4) + "px";
+}
+function growIn(el) { el.querySelectorAll("textarea").forEach(grow); }
+function partOf(el) { const d = el.closest(".part"); return d && allParts.find(x => x.label === d.dataset.label); }
+
+// ---- events
+document.addEventListener("click", e => {
+  const u = e.target.closest("[data-update]");
+  if (u) { updateLab(u.dataset.update, u); return; }
+  const to = e.target.closest("[data-card]");
+  if (to) { go(to.dataset.card); return; }
+  const qq = e.target.closest(".q[data-q]");
+  if (qq && !e.target.closest("a")) {
+    const label = qq.dataset.q, el = byData($("sets"), "label", label);
+    if (el.classList.contains("acc")) setPart(label, true);
+    el.scrollIntoView({block: "nearest", behavior: "smooth"});
+    return;
+  }
+  const hd = e.target.closest(".parthd");
+  if (hd) { const el = hd.closest(".part"); setPart(el.dataset.label, el.classList.contains("closed")); return; }
+  const g = e.target.closest("[data-do],[data-run],[data-stop]");
+  if (g) {
+    if (g.dataset.run) run(g.dataset.run);
+    else if (g.dataset.stop) stopRun();
+    else if (g.dataset.do === "open") openFolder();
+    else if (g.dataset.do === "submit") submit();
+    else if (["folder", "move", "movecancel"].includes(g.dataset.do)) changeFolder(g.closest(".savebox"), g.dataset.do);
+    return;
+  }
+  const v = e.target.closest("[data-vsopen],[data-vsunlink],[data-vscopy],[data-vsrecreate],[data-vsforce]");
+  if (v) {
+    const x = allParts.find(y => y.label === Object.values(v.dataset)[0]);
+    if (v.dataset.vsopen || v.dataset.vsforce) vsOpen(x, !!v.dataset.vsforce);
+    else if (v.dataset.vsrecreate) vsOpen(x, true);
+    else if (v.dataset.vsunlink) vsUnlink(x);
+    else vsCopy(x);
+    return;
+  }
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const x = partOf(b), s = ps(x.label), el = b.closest(".part"), act = b.dataset.act;
+  if (act === "show" || act === "force") {
+    if (act === "show" && !s.shown && !partAtt(x)) { el.querySelector(".nudge").classList.remove("hide"); return; }
+    s.shown = act === "force" ? true : !s.shown;
+    el.querySelector(".nudge").classList.add("hide");
+    el.querySelector(".sol").classList.toggle("hide", !s.shown);
+    el.querySelector('[data-act="show"]').textContent = s.shown ? "Hide solution" : "Show solution";
+    el.querySelector("[data-fixbox]").classList.toggle("hide", !(s.shown && s.mark === "fix"));
+    if (s.shown) { growIn(el.querySelector(".sol")); growIn(el.querySelector("[data-fixbox]")); }
+  } else if (act === "right" || act === "fix") {
+    s.mark = s.mark === act ? null : act;
+    el.querySelectorAll('[data-act="right"],[data-act="fix"]').forEach(btn => { const on = s.mark === btn.dataset.act; btn.classList.toggle("on", on); btn.classList.toggle("fix", on && act === "fix" && btn.dataset.act === "fix"); btn.setAttribute("aria-pressed", on); });
+    const box = el.querySelector("[data-fixbox]"); box.classList.toggle("hide", s.mark !== "fix");
+    if (s.mark === "fix") {
+      const t = box.querySelector("textarea");
+      if (!t.value) { t.value = attemptText(x); s.s = t.value; if (editors.has(t.id)) editors.get(t.id).refresh(); }
+      grow(t); const ed = editors.get(t.id); if (ed && ed.focus) ed.focus(); else t.focus();
+    }
+  }
+  save(); refresh();
+});
+document.addEventListener("input", e => {
+  const t = e.target; if (t.tagName !== "TEXTAREA") return;
+  const x = partOf(t); if (!x) return;
+  ps(x.label)[t.dataset.f] = t.value;
+  if (t.dataset.f === "a" && partAtt(x)) t.closest(".part").querySelector(".nudge").classList.add("hide");
+  grow(t); save(); refresh();
+});
+let escTab = false;
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (t.tagName !== "TEXTAREA" || !t.classList.contains("mono") || editors.has(t.id)) return;   // editors handle their own keys
+  if (e.key === "Escape") { escTab = true; return; }
+  if (e.key === "Tab" && !escTab) {
+    e.preventDefault();
+    const a = t.selectionStart, b = t.selectionEnd, v = t.value;
+    if (e.shiftKey) {
+      const ls = v.lastIndexOf("\n", a - 1) + 1, m = v.slice(ls).match(/^ {1,4}/);
+      if (m) { t.value = v.slice(0, ls) + v.slice(ls + m[0].length); t.selectionStart = t.selectionEnd = Math.max(ls, a - m[0].length); }
+    } else { t.value = v.slice(0, a) + "    " + v.slice(b); t.selectionStart = t.selectionEnd = a + 4; }
+    t.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+  if (e.key !== "Escape") escTab = false;
+});
+$("menu").onclick = () => drawer(true);
+// ---- the divider between the question and the work
+function setQw(v, keep) {
+  st.qw = Math.round(Math.min(70, Math.max(25, v)));
+  document.documentElement.style.setProperty("--qw", st.qw + "%");
+  document.querySelectorAll(".divider").forEach(d => d.setAttribute("aria-valuenow", st.qw));
+  if (!keep) { growIn($("box")); save(); }
+}
+document.addEventListener("pointerdown", e => {
+  const d = e.target.closest(".divider"); if (!d) return;
+  e.preventDefault(); d.setPointerCapture(e.pointerId); d.classList.add("drag");
+  const r = d.parentElement.getBoundingClientRect();
+  const move = ev => setQw((ev.clientX - r.left) / r.width * 100, true);
+  const up = () => { d.classList.remove("drag"); d.removeEventListener("pointermove", move); d.removeEventListener("pointerup", up); setQw(st.qw); };
+  d.addEventListener("pointermove", move); d.addEventListener("pointerup", up);
+});
+document.addEventListener("dblclick", e => { if (e.target.closest(".divider")) setQw(44); });
+document.addEventListener("keydown", e => {
+  if (!e.target.classList || !e.target.classList.contains("divider")) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setQw((st.qw || 44) + (e.key === "ArrowLeft" ? -3 : 3)); }
+  if (e.key === "Home" || e.key === "End") { e.preventDefault(); setQw(e.key === "Home" ? 25 : 70); }
+});
+$("sideClose").onclick = () => drawer(false);
+$("shade").onclick = () => drawer(false);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawer")) drawer(false); });
+addEventListener("resize", () => growIn($("box")));
+new ResizeObserver(() => document.documentElement.style.setProperty("--barh", $("bar").offsetHeight + "px")).observe($("bar"));
+new ResizeObserver(() => document.documentElement.style.setProperty("--navh", $("nav").offsetHeight + "px")).observe($("nav"));
+
+// ==== PYTHON EDITOR JS: start (lifted from server_prototype/prototype.html with the "PYTHON EDITOR CSS" block) ====
+// makeEditor(textarea) upgrades a plain <textarea> in place. The textarea stays the real control
+// (its .value is the code, "input" events still fire), so autosave and form code keep working.
+// Returns { refresh(), layout(), setErrorLine(n), clearError() }. layout() re-measures once the editor is on screen.
+// Call refresh() after you set textarea.value from code (no input event is fired by that).
+
+var PY_KEYWORDS = new Set(("and as assert async await break class continue def del elif else except finally for from " +
+  "global if import in is lambda nonlocal not or pass raise return try while with yield True False None").split(" "));
+var PY_BUILTINS = new Set(("print input len range int float str bool list dict set tuple round abs min max sum sorted " +
+  "reversed enumerate zip map filter type isinstance open format chr ord pow divmod any all id repr bin hex oct " +
+  "object super next iter slice bytes complex frozenset hash callable getattr setattr hasattr vars dir help exit quit").split(" "));
+
+// One regex, groups in order: 1 comment, 2 string (any prefix, incl. triple quotes; unterminated strings
+// stop at end of line so a typo doesn't colour the rest of the file), 3 def/class, 4 spaces, 5 the new name,
+// 6 identifier, 7 number.
+var PY_TOKEN = new RegExp(
+  "(#[^\\n]*)" +
+  "|((?<![\\w])[rRbBfFuU]{0,2}(?:\"\"\"[\\s\\S]*?(?:\"\"\"|$)|'''[\\s\\S]*?(?:'''|$)|\"(?:\\\\.|[^\"\\\\\\n])*(?:\"|$|(?=\\n))|'(?:\\\\.|[^'\\\\\\n])*(?:'|$|(?=\\n))))" +
+  "|\\b(def|class)([ \\t]+)([A-Za-z_]\\w*)" +
+  "|\\b([A-Za-z_]\\w*)\\b" +
+  "|(\\b\\d[\\d_]*(?:\\.\\d*)?(?:[eE][+-]?\\d+)?|\\.\\d+)", "g");
+
+function escHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+// Colour the {name} parts inside an f-string.
+function highlightFString(s) {
+  var out = "", last = 0;
+  s.replace(/\{\{|\{[^{}\n]*\}/g, function (b, i) {
+    out += escHtml(s.slice(last, i));
+    out += b === "{{" ? escHtml(b) : '<span class="tk-fb">' + escHtml(b) + "</span>";
+    last = i + b.length;
+    return b;
+  });
+  return out + escHtml(s.slice(last));
+}
+
+// Python source -> HTML with <span class="tk-..."> tokens. Same text, only wrapped, so it lines up with the textarea.
+function highlightPython(code) {
+  var out = "", last = 0;
+  code.replace(PY_TOKEN, function (m, com, str, defKw, ws, defName, id, num, at) {
+    out += escHtml(code.slice(last, at));
+    last = at + m.length;
+    if (com) out += '<span class="tk-com">' + escHtml(m) + "</span>";
+    else if (str) {
+      var prefix = str.match(/^[A-Za-z]*/)[0].toLowerCase();
+      out += '<span class="tk-str">' + (prefix.indexOf("f") >= 0 ? highlightFString(str) : escHtml(str)) + "</span>";
+    } else if (defKw) out += '<span class="tk-kw">' + defKw + "</span>" + ws + '<span class="tk-def">' + defName + "</span>";
+    else if (id) {
+      var isAttr = code.charAt(at - 1) === ".";   // obj.print is a method, not the builtin
+      if (!isAttr && PY_KEYWORDS.has(id)) out += '<span class="tk-kw">' + id + "</span>";
+      else if (!isAttr && PY_BUILTINS.has(id)) out += '<span class="tk-bi">' + id + "</span>";
+      else if (code.charAt(last) === "(") out += '<span class="tk-fn">' + id + "</span>";
+      else out += id;
+    } else out += '<span class="tk-num">' + m + "</span>";
+    return m;
+  });
+  return out + escHtml(code.slice(last));
+}
+
+function makeEditor(ta) {
+  var INDENT = "    ", MIN_ROWS = 5, MAX_ROWS = 24;
+  var OPEN_TO_CLOSE = { "(": ")", "[": "]", "{": "}" };
+  var CLOSERS = ")]}";
+  var leaving = false;   // true after Esc: the next Tab is allowed to leave the editor
+  var errorLine = 0;
+  var lineCount = 0, lastValue = null;
+
+  // ---- build the DOM: wrap > [gutter, body > [hl-layer(band, pre), textarea]]
+  function div(cls) { var d = document.createElement("div"); d.className = cls; return d; }
+  var wrap = div("ed"), gutter = div("ed-gutter"), gnums = div("ed-gnums");
+  var body = div("ed-body"), hl = div("ed-hl"), layer = div("ed-layer"), band = div("ed-band");
+  var pre = document.createElement("pre"); pre.className = "ed-pre ed-text";
+  gutter.setAttribute("aria-hidden", "true"); hl.setAttribute("aria-hidden", "true");
+  gutter.appendChild(gnums);
+  layer.appendChild(band); layer.appendChild(pre); hl.appendChild(layer);
+  ta.parentNode.insertBefore(wrap, ta);
+  body.appendChild(hl); body.appendChild(ta);
+  wrap.appendChild(gutter); wrap.appendChild(body);
+  ta.classList.add("ed-ta");
+  ta.setAttribute("wrap", "off");
+  ["autocapitalize", "autocomplete", "autocorrect"].forEach(function (a) { ta.setAttribute(a, "off"); });
+  ta.spellcheck = false;
+
+  // ---- rendering
+  function render() {
+    var v = ta.value;
+    if (v !== lastValue) {
+      lastValue = v;
+      // A trailing newline would collapse in the <pre>; a space keeps the last (empty) line the same height as in the textarea.
+      pre.innerHTML = highlightPython(v) + (v.slice(-1) === "\n" ? " " : "");
+      var n = v.split("\n").length;
+      if (n !== lineCount) { lineCount = n; buildGutter(n); }
+      grow(n);
+    }
+    syncScroll();
+  }
+  function buildGutter(n) {
+    var h = "";
+    for (var i = 1; i <= n; i++) h += "<div>" + i + "</div>";
+    gnums.innerHTML = h;
+    markError();
+  }
+  function lineHeight() { return parseFloat(getComputedStyle(ta).lineHeight) || 20; }
+  function padTop() { return parseFloat(getComputedStyle(ta).paddingTop) || 0; }
+  function grow(n) {   // auto-height: MIN_ROWS..MAX_ROWS lines, then the textarea scrolls
+    var rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, n));
+    var h = rows * lineHeight() + 2 * padTop();
+    body.style.height = h + "px";
+    if (ta.scrollWidth > ta.clientWidth) body.style.height = (h + ta.offsetHeight - ta.clientHeight) + "px";   // room for the horizontal scrollbar
+  }
+  function syncScroll() {
+    layer.style.transform = "translate(" + (-ta.scrollLeft) + "px," + (-ta.scrollTop) + "px)";
+    gnums.style.transform = "translateY(" + (-ta.scrollTop) + "px)";
+  }
+  function markError() {
+    var bad = gnums.querySelector(".ed-bad");
+    if (bad) bad.classList.remove("ed-bad");
+    if (errorLine >= 1 && errorLine <= lineCount) {
+      gnums.children[errorLine - 1].classList.add("ed-bad");
+      band.style.top = (padTop() + (errorLine - 1) * lineHeight()) + "px";
+      band.style.display = "block";
+    } else band.style.display = "none";
+  }
+
+  // ---- editing helpers. execCommand keeps native undo (Ctrl+Z) and fires "input" itself.
+  function replace(start, end, text) {
+    var old = ta.value, expected = old.slice(0, start) + text + old.slice(end);
+    if (expected === old) return;
+    ta.focus();   // execCommand edits only the focused element
+    ta.setSelectionRange(start, end);
+    try { if (text === "") document.execCommand("delete"); else document.execCommand("insertText", false, text); } catch (e) {}
+    if (ta.value !== expected) {   // execCommand unavailable or refused: edit directly (loses undo for this step)
+      ta.value = old;
+      ta.setRangeText(text, start, end, "end");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+  function lineStart(pos) { return ta.value.lastIndexOf("\n", pos - 1) + 1; }
+  function lineEnd(pos) { var i = ta.value.indexOf("\n", pos); return i < 0 ? ta.value.length : i; }
+  // Whole lines touched by the selection (a selection ending at a line's very start does not include that line).
+  function selectedLines() {
+    var a = ta.selectionStart, b = ta.selectionEnd;
+    if (b > a && ta.value.charAt(b - 1) === "\n") b--;
+    return { a: a, b: ta.selectionEnd, start: lineStart(a), end: lineEnd(b) };
+  }
+  // Replace the selected whole lines with fn(lines) and put the selection back, shifted by the
+  // change in the first line (startShift) and in total (endShift).
+  function rewriteLines(fn) {
+    var s = selectedLines(), lines = ta.value.slice(s.start, s.end).split("\n");
+    var r = fn(lines);   // { lines, startShift, endShift }
+    replace(s.start, s.end, r.lines.join("\n"));
+    var ns = Math.max(s.start, s.a + r.startShift);
+    ta.setSelectionRange(ns, Math.max(ns, s.b + r.endShift));
+  }
+  function indentLines() {
+    rewriteLines(function (lines) {
+      var n = 0;
+      var out = lines.map(function (l) { if (!l.trim()) return l; n++; return INDENT + l; });
+      return { lines: out, startShift: lines[0].trim() ? INDENT.length : 0, endShift: n * INDENT.length };
+    });
+  }
+  function outdentLines() {
+    rewriteLines(function (lines) {
+      var total = 0, first = 0;
+      var out = lines.map(function (l, i) {
+        var m = l.match(/^( {1,4}|\t)/), k = m ? m[0].length : 0;
+        total += k; if (i === 0) first = k;
+        return l.slice(k);
+      });
+      return { lines: out, startShift: -first, endShift: -total };
+    });
+  }
+  function toggleComment() {
+    rewriteLines(function (lines) {
+      var real = lines.filter(function (l) { return l.trim(); });
+      if (!real.length) return { lines: lines, startShift: 0, endShift: 0 };
+      var allCommented = real.every(function (l) { return /^\s*#/.test(l); });
+      var total = 0, first = 0;
+      var minIndent = Math.min.apply(null, real.map(function (l) { return l.match(/^\s*/)[0].length; }));
+      var out = lines.map(function (l, i) {
+        var n = l;
+        if (l.trim()) n = allCommented ? l.replace(/^(\s*)# ?/, "$1") : l.slice(0, minIndent) + "# " + l.slice(minIndent);
+        total += n.length - l.length; if (i === 0) first = n.length - l.length;
+        return n;
+      });
+      return { lines: out, startShift: first, endShift: total };
+    });
+  }
+
+  // ---- keyboard
+  function onEnter(e) {
+    var a = ta.selectionStart, v = ta.value;
+    var before = v.slice(lineStart(a), a);
+    var indent = before.match(/^[ \t]*/)[0];
+    if (/:\s*$/.test(before)) indent += INDENT;   // after "if x:" start the body indented
+    e.preventDefault();
+    replace(a, ta.selectionEnd, "\n" + indent);
+  }
+  function onTab(e) {
+    e.preventDefault();
+    var a = ta.selectionStart, b = ta.selectionEnd, multi = ta.value.slice(a, b).indexOf("\n") >= 0;
+    if (e.shiftKey) outdentLines();
+    else if (multi) indentLines();
+    else replace(a, b, INDENT);
+  }
+  function onBackspace(e) {
+    var a = ta.selectionStart, v = ta.value;
+    if (a !== ta.selectionEnd || a === 0) return;
+    var prev = v.charAt(a - 1), next = v.charAt(a);
+    if (OPEN_TO_CLOSE[prev] === next || ((prev === '"' || prev === "'") && prev === next)) {   // empty pair: delete both
+      e.preventDefault(); replace(a - 1, a + 1, ""); return;
+    }
+    var before = v.slice(lineStart(a), a);
+    if (before.length > 1 && /^ +$/.test(before)) {   // inside leading spaces: back to the previous multiple of 4
+      var n = before.length % 4 || 4;
+      e.preventDefault(); replace(a - n, a, "");
+    }
+  }
+  function isWord(ch) { return /\w/.test(ch); }
+  function onTypedChar(e) {   // auto-close brackets and quotes; returns true if handled
+    var k = e.key, a = ta.selectionStart, v = ta.value;
+    if (a !== ta.selectionEnd) return false;   // with a selection just let the character replace it
+    var prev = v.charAt(a - 1), next = v.charAt(a);
+    if (OPEN_TO_CLOSE[k]) {
+      if (next && !/\s/.test(next) && CLOSERS.indexOf(next) < 0) return false;   // only auto-close before whitespace / closer / end
+      e.preventDefault(); replace(a, a, k + OPEN_TO_CLOSE[k]); ta.setSelectionRange(a + 1, a + 1); return true;
+    }
+    if (CLOSERS.indexOf(k) >= 0 && next === k) { e.preventDefault(); ta.setSelectionRange(a + 1, a + 1); return true; }   // type over
+    if (k === '"' || k === "'") {
+      if (next === k) { e.preventDefault(); ta.setSelectionRange(a + 1, a + 1); return true; }   // type over
+      if (isWord(prev) || prev === k || isWord(next)) return false;   // don't, 3rd quote of """, or quote before a word
+      e.preventDefault(); replace(a, a, k + k); ta.setSelectionRange(a + 1, a + 1); return true;
+    }
+    return false;
+  }
+
+  ta.addEventListener("keydown", function (e) {
+    if (e.isComposing) return;
+    if (e.key === "Escape") { leaving = true; return; }                 // Esc, then Tab, leaves the editor
+    if (e.key === "Tab" && leaving) { leaving = false; return; }        // let the browser move focus
+    if (["Shift", "Control", "Alt", "Meta"].indexOf(e.key) < 0) leaving = false;
+    if (ta.readOnly) return;                                            // read-only (a VS Code part): Tab moves on, nothing edits
+    if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); toggleComment(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;                     // Ctrl+Enter (run), Ctrl+Z etc. are not ours
+    if (e.key === "Enter") onEnter(e);
+    else if (e.key === "Tab") onTab(e);
+    else if (e.key === "Backspace") onBackspace(e);
+    else if (e.key.length === 1) onTypedChar(e);
+  });
+  ta.addEventListener("blur", function () { leaving = false; });
+  ta.addEventListener("input", function () { errorLine = 0; markError(); render(); });
+  ta.addEventListener("scroll", syncScroll);
+
+  render();
+  return {
+    refresh: function () { errorLine = 0; render(); markError(); },
+    layout: function () { grow(lineCount); syncScroll(); },
+    setErrorLine: function (n) { errorLine = n; markError(); },
+    clearError: function () { errorLine = 0; markError(); }
+  };
+}
+// ==== PYTHON EDITOR JS: end ====
+// ---- running code. The server keeps one program alive at a time, so the page has one runner; runner.box is the id of
+// the code box (a-<label> or s-<label>) whose terminal shows it. Moving to another card leaves the program running:
+// the top bar then says "Running in P1.2" with Stop (decided in step 2b).
+const editors = new Map();   // textarea id -> editor (makeEditor above)
+const QUIET_MS = 15000;      // no output for this long while running -> a gentle hint
+const runner = {box: null, seq: 0, runId: "", source: null, running: false, stderr: "", last: 0, quiet: null, hist: [], hpos: 0};
+const boxEls = id => { const term = byData(document, "term", id);
+  return {ta: $(id), term, out: term.querySelector(".out"), line: term.querySelector(".tline"), errl: byData(document, "errl", id)}; };
+const cardOfBox = id => "p" + id.slice(2).split("(")[0];
+const canRun = () => SERVED && conn.ok && !conn.stale;
+function updateRunButtons() {
+  const why = !SERVED ? "This preview can't run code. Start the page with cisc179.py." : canRun() ? "Run (Ctrl+Enter)" : "Not connected to the server";
+  document.querySelectorAll("[data-run]").forEach(b => { b.disabled = !canRun(); b.title = why; });
+  document.querySelectorAll("[data-stop]").forEach(b => { b.disabled = !(runner.running && runner.box === b.dataset.stop); });
+  document.querySelectorAll(".term .tline").forEach(l => { l.hidden = !(runner.running && l.closest(".term").dataset.term === runner.box); });
+  showRunBadge();
+}
+function showRunBadge() {
+  const key = runner.running && runner.box ? cardOfBox(runner.box) : null;
+  $("runBadge").classList.toggle("hide", !key || key === cur);
+  if (key) { $("runWhere").textContent = "▶ Running in P" + key.slice(1); $("runWhere").dataset.card = key; $("runWhere").title = "Go to the problem whose program is running"; }
+}
+function setRunStatus(id, text) { const s = byData(document, "runst", id); if (s) s.textContent = text; }
+function closeStream() { if (runner.source) { runner.source.close(); runner.source = null; } clearInterval(runner.quiet); }
+function put(el, text, cls) {   // consecutive text of the same kind shares one span
+  const last = el.out.lastElementChild;
+  if (last && last.className === cls) last.firstChild.appendData(text);
+  else { const s = document.createElement("span"); s.className = cls; s.appendChild(document.createTextNode(text)); el.out.appendChild(s); }
+  el.term.scrollTop = el.term.scrollHeight;
+}
+// The server rewrites the temp file's path to "your code"; the last such traceback line is the innermost frame in the student's code.
+function errorLineFrom(stderr) { const re = /File "your code", line (\d+)/g; let m, n = 0; while ((m = re.exec(stderr)) !== null) n = parseInt(m[1], 10); return n; }
+function sizeLine(line) { line.style.width = Math.max(2, line.value.length + 1) + "ch"; }
+function run(id) {
+  if (!canRun()) return;
+  closeStream();   // the server stops the old program when the new one starts
+  if (runner.running && runner.box !== id) setRunStatus(runner.box, "Stopped: you ran another box");
+  const mine = ++runner.seq, el = boxEls(id);
+  Object.assign(runner, {box: id, running: true, stderr: "", last: Date.now(), runId: ""});
+  el.out.textContent = ""; el.line.value = ""; sizeLine(el.line);
+  el.term.classList.remove("hide"); el.errl.classList.add("hide");
+  if (editors.has(id)) editors.get(id).clearError();
+  setRunStatus(id, "Running…"); updateRunButtons(); el.line.focus({preventScroll: true});
+  api("api/run/start", {code: el.ta.value}).then(r => {
+    if (mine !== runner.seq) return;   // started again meanwhile
+    runner.runId = r.run_id;
+    const src = runner.source = new EventSource("api/run/stream?id=" + encodeURIComponent(r.run_id) + "&token=" + encodeURIComponent(TOKEN));
+    src.addEventListener("stdout", e => { runner.last = Date.now(); put(el, JSON.parse(e.data), ""); });
+    src.addEventListener("stderr", e => { runner.last = Date.now(); const t = JSON.parse(e.data); runner.stderr += t; put(el, t, "err"); });
+    src.addEventListener("exit", e => { if (mine === runner.seq) finishRun(id, JSON.parse(e.data)); });
+    src.onerror = () => {
+      if (mine !== runner.seq || !runner.running) return;
+      closeStream(); runner.running = false; conn.ok = false;
+      setRunStatus(id, "Lost the connection to the server. Is the black window still open?"); showSaved();
+    };
+    runner.quiet = setInterval(() => {
+      if (runner.running && mine === runner.seq)
+        setRunStatus(id, Date.now() - runner.last > QUIET_MS ? "No output for a while. If your program is stuck, press Stop." : "Running…");
+    }, 1000);
+  }).catch(() => {
+    if (mine !== runner.seq) return;
+    runner.running = false; setRunStatus(id, "Couldn't start your code. Is the black window still open?"); updateRunButtons();
+  });
+}
+function finishRun(id, r) {   // the exit event arrived
+  closeStream(); runner.running = false;
+  let msg = r.timed_out ? `Stopped after ${Math.round(r.seconds)} seconds (time limit; an infinite loop?)`
+    : r.output_cut ? "Stopped: too much output" : r.stopped ? "Stopped" : `Finished in ${r.seconds.toFixed(2)} s`;
+  if (r.hint) msg += ". " + r.hint;
+  setRunStatus(id, msg); updateRunButtons();
+  const n = errorLineFrom(runner.stderr), el = boxEls(id);
+  if (n) { if (editors.has(id)) editors.get(id).setErrorLine(n); el.errl.textContent = "Error on line " + n; el.errl.classList.remove("hide"); }
+}
+function stopRun() { if (runner.running && runner.runId) api("api/run/stop", {id: runner.runId}).catch(() => {}); }
+function sendLine(line) {
+  const el = boxEls(runner.box), text = line.value;
+  line.value = ""; sizeLine(line); put(el, text + "\n", "echo");
+  if (text) runner.hist.push(text);
+  runner.hpos = runner.hist.length;
+  if (runner.runId) api("api/run/input", {id: runner.runId, text}).catch(() => {});   // if it already ended, the exit event says so
+}
+document.addEventListener("input", e => { if (e.target.classList && e.target.classList.contains("tline")) sizeLine(e.target); });
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {   // Ctrl+Enter runs the box you're in
+    const box = t.closest && t.closest(".blk"), b = box && box.querySelector("[data-run]");
+    if (b) { e.preventDefault(); run(b.dataset.run); }
+    return;
+  }
+  if (!t.classList || !t.classList.contains("tline") || e.isComposing) return;
+  const h = runner.hist;
+  if (e.key === "Enter") { e.preventDefault(); sendLine(t); }
+  else if (e.key === "ArrowUp" && runner.hpos > 0) { e.preventDefault(); t.value = h[--runner.hpos]; sizeLine(t); }
+  else if (e.key === "ArrowDown" && runner.hpos < h.length) { e.preventDefault(); runner.hpos++; t.value = runner.hpos < h.length ? h[runner.hpos] : ""; sizeLine(t); }
+  else if (e.ctrlKey && (e.key === "c" || e.key === "C") && t.selectionStart === t.selectionEnd) { e.preventDefault(); put(boxEls(runner.box), "^C\n", "dim"); stopRun(); }
+  else if (e.ctrlKey && (e.key === "d" || e.key === "D") && t.value === "") {
+    e.preventDefault(); put(boxEls(runner.box), "^D\n", "dim");
+    if (runner.runId) api("api/run/input", {id: runner.runId, eof: true}).catch(() => {});
+  }
+});
+document.addEventListener("mouseup", e => {   // clicking the terminal focuses its input line, unless the student is selecting text
+  const term = e.target.closest && e.target.closest(".term");
+  if (term && runner.running && term.dataset.term === runner.box && String(getSelection()) === "") term.querySelector(".tline").focus();
+});
+$("runStopAll").onclick = stopRun;
+$("saved").onclick = () => drawer(true);
+
+// ---- VS Code parts (step 2c). The server makes <lab folder>/<lab>/p8_2b.py for label 8.2(b) and opens it in VS Code;
+// the page only ever sends a label. While a part is linked (st.parts[l].vs !== false) its editor is read-only and shows
+// the file: the page asks for the file when it gets focus, on arriving at the card, and every 3 s while the part is open
+// on screen. A change becomes the part's attempt and autosaves, with "vscode": true in the answers file.
+const VS_POLL_MS = 3000;
+let vsFiles = {};          // label -> the file's path (from the server; changes with Change folder)
+const vsInfo = {};         // label -> {exists, mtime, checked, msg: {text, bad, recreate, force}}
+const vsName = x => (vsFiles[x.label] || "").split(/[\\/]/).pop() || "the file";
+const vsLinked = x => x.type === "vscode" && ps(x.label).vs !== false;
+function vsUpdate(x) {
+  const bar = byData(document, "vs", x.label); if (!bar) return;
+  const s = ps(x.label), info = vsInfo[x.label] || {}, on = s.vs !== false, ta = $("a-" + x.label);
+  ta.readOnly = on;
+  bar.querySelector(".vs-path").textContent = vsFiles[x.label] || "";
+  bar.querySelector("[data-vscopy]").classList.toggle("hide", !vsFiles[x.label]);
+  bar.querySelector("[data-vsopen]").disabled = !(SERVED && conn.ok && conn.loaded && !conn.stale);
+  bar.querySelector("[data-vsunlink]").classList.toggle("hide", !on);
+  bar.querySelector(".vs-sync").textContent = !on ? "Writing here in the page. Open in VS Code links the file again."
+    : info.exists && info.mtime ? "Last synced " + clock(new Date(info.mtime)) : "";
+  let m = info.msg;
+  if (!m && !SERVED) m = {text: "This preview can't open VS Code. Start the page with cisc179.py."};
+  else if (!m && on && info.checked && !info.exists)
+    m = s.vs === true ? {text: `${vsName(x)} isn't in your lab folder any more. The page kept your last synced code.`, bad: true, recreate: true}
+      : {text: `Click Open in VS Code: it makes ${vsName(x)} and opens it. Each time you save there (Ctrl+S), your code shows up here.`};
+  const msg = bar.querySelector(".vs-msg");
+  msg.classList.toggle("hide", !m); msg.classList.toggle("bad", !!(m && m.bad));
+  msg.innerHTML = m ? esc(m.text) + (m.recreate ? `<button type="button" class="btn small" data-vsrecreate="${esc(x.label)}">Recreate file</button>` : "")
+    + (m.force ? `<button type="button" class="btn small pri" data-vsforce="${esc(x.label)}">Use the file's code</button>` : "") : "";
+}
+// The file's state from the server; a change in a linked part's file becomes its attempt (and saves).
+function vsTake(x, f) {
+  const s = ps(x.label), info = vsInfo[x.label] = Object.assign(vsInfo[x.label] || {}, {exists: f.exists, mtime: f.mtime, checked: true});
+  if (f.path) vsFiles[x.label] = f.path;
+  if (f.exists && info.msg && info.msg.recreate) info.msg = null;
+  if (f.exists && s.vs !== false) {
+    let changed = s.vs !== true;
+    s.vs = true;
+    if (f.text !== attemptText(x)) {
+      s.a = f.text; changed = true;
+      const ta = $("a-" + x.label); ta.value = f.text;
+      if (editors.has(ta.id)) { editors.get(ta.id).refresh(); editors.get(ta.id).layout(); }
+    }
+    if (changed) { save(); refresh(); }
+  }
+  vsUpdate(x);
+}
+// Ask the server for these parts' files. Syncs run one after another, so an older answer never lands last.
+let vsChain = Promise.resolve();
+function vsSync(parts) {
+  if (!SERVED || !conn.loaded || conn.stale || !parts.length) return Promise.resolve();
+  vsChain = vsChain.then(async () => {
+    for (const x of parts) {
+      try { const f = await api("api/vscode/file", {label: x.label}); if (vsLinked(x)) vsTake(x, f); } catch (e) {}
+    }
+  });
+  return vsChain;
+}
+function vsOnScreen() {   // linked VS Code parts on the current card whose part is open
+  const p = probs.find(p => "p" + p.id === cur); if (!p) return [];
+  return p.parts.filter(x => vsLinked(x) && !byData($("sets"), "label", x.label).classList.contains("closed"));
+}
+addEventListener("focus", () => vsSync(vsOnScreen()));
+async function vsOpen(x, force) {
+  const s = ps(x.label), info = vsInfo[x.label] = vsInfo[x.label] || {};
+  if (s.vs === false && !force) {   // linking again: the file's code would replace what was written in the page
+    try {
+      const f = await api("api/vscode/file", {label: x.label});
+      if (f.exists && f.text.trim() !== attemptText(x).trim()) {
+        info.msg = {text: `${vsName(x)} has different code from what's written here. Linking shows the file's code here instead.`, force: true};
+        vsUpdate(x); return;
+      }
+    } catch (e) {}
+  }
+  info.msg = {text: "Opening VS Code…"}; vsUpdate(x);
+  try {
+    const r = await api("api/vscode/open", {label: x.label, text: attemptText(x)});
+    s.vs = true;
+    info.msg = r.opened ? null : {text: `VS Code didn't open by itself. Open this file in VS Code yourself: in VS Code choose File > Open File…, and paste the path (Copy path copies it).`, bad: true};
+    vsTake(x, r); save(); refresh();
+    if (r.opened) toast(`${r.created ? "Made" : "Opened"} ${vsName(x)} in VS Code. Save there (Ctrl+S) and it shows up here.`);
+  } catch (e) {
+    info.msg = {text: "Couldn't open the file: " + e.message, bad: true}; vsUpdate(x);
+  }
+}
+function vsUnlink(x) {
+  const s = ps(x.label); s.vs = false; s.a = attemptText(x);
+  if (vsInfo[x.label]) vsInfo[x.label].msg = null;
+  vsUpdate(x); save(); refresh();
+  $("a-" + x.label).focus();
+  toast(`You can type here now. ${vsName(x)} stays in your lab folder.`);
+}
+function vsCopy(x) {
+  const path = vsFiles[x.label] || "";
+  navigator.clipboard.writeText(path).then(() => toast("Copied: " + path), () => toast("Select the path and copy it: " + path));
+}
+
+// ---- Change folder: a native folder window (the server's tkinter), or a pasted path if this Python has no tkinter.
+// The answers file and the lab's code folder move there, and the choice is remembered.
+function folderMsg(box, text, bad) { const m = box.querySelector(".sv-msg"); m.textContent = text; m.classList.toggle("bad", !!bad); m.classList.toggle("hide", !text); }
+async function changeFolder(box, act) {
+  const move = box.querySelector(".sv-move"), input = box.querySelector(".sv-in");
+  if (act === "movecancel") { move.classList.add("hide"); folderMsg(box, ""); return; }
+  const body = act === "move" ? {path: input.value} : {pick: true};
+  if (act === "move" && !input.value.trim()) { folderMsg(box, "Paste a folder's path first.", true); return; }
+  await write();   // the file that moves is up to date
+  folderMsg(box, act === "move" ? "Moving…" : "A folder window opened (it may be behind this window). Choose the folder for this lab's files.");
+  let r;
+  try { r = await api("api/change-folder", body); }
+  catch (e) { folderMsg(box, e.message, true); return; }
+  if (r.cancelled) { folderMsg(box, ""); return; }
+  if (r.no_dialog) { move.classList.remove("hide"); folderMsg(box, "This computer can't show a folder window here, so paste the folder's path instead."); input.focus(); return; }
+  move.classList.add("hide"); input.value = "";
+  conn.path = r.answers_path; conn.folder = r.folder; vsFiles = r.files || {};
+  showSaved(); write();
+  folderMsg(box, (r.moved.length ? `Moved ${r.moved.join(" and ")} to ${r.folder}.` : `This lab's files now go in ${r.folder}.`)
+    + " New labs will use this folder too." + (r.moved.includes(LAB) ? " A file open in VS Code moved too: click Open in VS Code again to open it from here." : "")
+    + (r.warning ? " " + r.warning : ""), !!r.warning);
+}
+
+// ---- Ready to submit and Open folder
+function note(msg, bad) { const n = $("readyNote"); n.textContent = msg; n.classList.toggle("why", !!bad); n.classList.add("ready"); n.classList.remove("hide"); }
+async function submit() {
+  if (cur !== "finish") { history.pushState(null, "", "#finish"); show("finish", true); }
+  if (!SERVED) { note("This preview can't make the file to upload. Start the page with cisc179.py.", true); return; }
+  note("Saving…");
+  await vsSync(allParts.filter(x => x.type === "vscode" && ps(x.label).vs !== false));   // the latest saves in VS Code
+  if (!await write()) {
+    note(`Your answers couldn't be saved just now (${conn.error || "the black window seems to be closed"}). Fix that, then click Ready to submit again.`, true);
+    return;
+  }
+  const t = tally(), name = conn.path.split(/[\\/]/).pop();
+  let msg = `Saved at ${clock(conn.savedAt)}. Score so far: ${t.points}/${t.total} points`
+    + (t.missing.length ? `; sets still missing: ${t.missing.map(n => "Set " + n).join(", ")}.` : "; every set is complete.");
+  try { await api("api/open-folder", {}); msg += ` The folder is open with ${name} selected: upload that file to Canvas.`; }
+  catch (e) { msg += ` Upload this file to Canvas: ${conn.path}`; }
+  note(msg);
+}
+function openFolder() {
+  api("api/open-folder", {}).then(() => toast("Opened the folder with your answers file."))
+    .catch(() => toast("Couldn't open the folder. Your file is at " + conn.path));
+}
+$("download").onclick = submit;
+$("reset").onclick = () => $("resetAsk").classList.add("show");
+$("resetNo").onclick = () => $("resetAsk").classList.remove("show");
+$("resetYes").onclick = () => { st = fresh(); otherParts = {}; render(); show("start", false); write(); $("resetAsk").classList.remove("show"); toast("All answers cleared."); };
+
+history.scrollRestoration = "manual";
+start();
+}
+</script>
+</body>
+</html>
