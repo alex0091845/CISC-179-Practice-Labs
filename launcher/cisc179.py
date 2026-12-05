@@ -89,7 +89,7 @@ import webbrowser
 
 LAUNCHER_VERSION = "2026.12.05"
 # Where the labs live: the GitHub repo's raw address (ending in /).
-LABS_URL = "https://raw.githubusercontent.com/alex0091845/cisc179-labs/main/"
+LABS_URL = "https://raw.githubusercontent.com/alex0091845/CISC-179-Practice-Labs/main/"
 TEMPLATE_HTML = None   # bundle.py puts the page here; while developing it's read from TEMPLATE_FILE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
