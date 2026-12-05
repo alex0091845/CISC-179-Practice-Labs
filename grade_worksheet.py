@@ -31,6 +31,7 @@ import json
 import pprint
 import re
 import sys
+import textwrap
 import tempfile
 import unicodedata
 import zipfile
@@ -94,6 +95,18 @@ def normalize(text):
 def compact(text):
     """Normalized text with all whitespace removed."""
     return re.sub(r"\s+", "", normalize(text))
+
+
+def code_key(text):
+    """Code with indentation and line breaks kept; spacing within a line, trailing spaces and blank lines ignored."""
+    lines = unicodedata.normalize("NFKC", text).translate(QUOTES).expandtabs(4).splitlines()
+    return "\n".join(line[:len(line) - len(line.lstrip())] + re.sub(r"\s+", "", line) for line in lines if line.strip())
+
+
+def unchanged(text, original, code):
+    """Is an answer still the worksheet's own text? In code, changing indentation is a change."""
+    key = code_key if code else compact
+    return key(text) == key(textwrap.dedent(original))
 
 
 def lines_key(text):
@@ -332,7 +345,7 @@ def parse_notebook(cells, spec):
             image = image or has_image(cells[j], texts[j])
             j += 1
         text = "\n".join(pieces)
-        if tag in spec["prefill"] and compact(text) == compact(spec["prefill"][tag]):
+        if tag in spec["prefill"] and unchanged(text, spec["prefill"][tag], cells[i].get("cell_type") == "code"):
             text, image = "", False  # the worksheet's own pre-filled text, untouched
         return {"text": text, "image": image, "text_no_image": IMAGE_RE.sub("", text),
                 "code": cells[i].get("cell_type") == "code"}
@@ -365,7 +378,7 @@ def check_answer(answer, label, pid, spec):
         return False, "placeholder"
     if len(body) < min_len:
         return False, "too_short"
-    if body in {compact(s) for s in spec["starter_code"].get(pid, [])}:
+    if any(unchanged(text, s, answer["code"]) for s in spec["starter_code"].get(pid, [])):
         return False, "starter_code"
     if answer["image"]:
         return True, "image"  # has text too, so it counts, but the instructor may want to look

@@ -1,7 +1,7 @@
 {
  "format": "cisc179-index",
  "format_version": 1,
- "updated_at": "2026-12-05T19:46:12+00:00",
+ "updated_at": "2026-12-05T22:39:29+00:00",
  "labs": [
   {
    "lab": "lab2",
@@ -17,9 +17,9 @@
   {
    "lab": "week3",
    "title": "Week 3 Practice Worksheet: Loops",
-   "version": "a8cf863cebbe",
+   "version": "6c29fd4d7b09",
    "note": "",
-   "built_at": "2026-12-05T19:46:12+00:00",
+   "built_at": "2026-12-05T22:39:29+00:00",
    "file": "labs/week3.json",
    "sets": 7,
    "problems": 11,

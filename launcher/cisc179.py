@@ -2,7 +2,7 @@
 
 For students
     Run this file (double-click it, or `python cisc179.py` / `python3 cisc179.py` in a terminal). A page opens in your
-    browser with your labs. Keep the black window open while you work; close it (or press Ctrl+C) when you're done.
+    browser with your labs. Keep the terminal open while you work; close it (or press Ctrl+C) when you're done.
     Your answers are saved in Documents/CISC179/<lab>-answers.json, or in the folder you choose with Change folder.
 
 For the instructor
@@ -46,6 +46,10 @@ Addresses
     POST /<lab>/api/save, /api/open-folder, /api/change-folder, /api/vscode/file, /api/vscode/open, /api/update,
          /api/run/start, /api/run/input, /api/run/stop
     GET  /hello                {"app": "cisc179", ...}: lets a second launcher find the first (no token, no data)
+    GET  /hello?tab=1          the same after waiting up to TAB_WAIT for an open page to check in ("tab": true/false).
+                               Pages send X-Worksheet-Tab. So a launcher started while a page is open doesn't open
+                               another: a page left from an earlier run reconnects by itself (it reads the new token
+                               from the page and reloads), and one connected to a running launcher turns its line green.
     The request bodies and answers are those of server_prototype/serve_worksheet.py (see its docstring), with these
     additions: /api/session also gives "labs" (the list below), "source" ({"online", "message"}) and
     "launcher_update" (text, or ""); /api/labs gives just those three. Each lab in "labs": {"lab", "title",
@@ -79,6 +83,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import unicodedata
@@ -100,6 +105,7 @@ INDEX_FORMAT = "cisc179-index"
 LAB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")   # a lab id is a file name and part of an address
 FETCH_TIMEOUT = 6           # seconds per download
 MAX_DOWNLOAD = 20 * 1024 * 1024
+TAB_WAIT = 6                # seconds to wait for an open page to check in (pages ping every 5 at most)
 REFRESH_SECONDS = 120       # how often the lab list is checked again while the launcher runs
 MAX_CODE_FILE = 1024 * 1024  # a VS Code part's file bigger than this isn't read
 MAX_BODY = 2 * 1024 * 1024  # 2 MB cap on request bodies
@@ -513,11 +519,20 @@ def compact(t):
     return re.sub(r"\s+", "", t)
 
 
+def code_key(t):
+    t = unicodedata.normalize("NFKC", t or "")
+    t = t.replace("‘", "'").replace("’", "'").replace("“", '"').replace("”", '"').expandtabs(4)
+    return "\n".join(x[:len(x) - len(x.lstrip())] + re.sub(r"\s+", "", x) for x in t.splitlines() if x.strip())
+
+
 def part_attempted(part, saved, rules):
     """The page's partAtt / whyNot() == "" (and grade_worksheet.py's check_answer): does this part count?"""
     a = saved.get("attempt") if isinstance(saved, dict) else None
-    body = compact(a if isinstance(a, str) else part.get("prefill", ""))
-    if not body or body == compact(part.get("prefill", "")):
+    text = a if isinstance(a, str) else part.get("prefill", "")
+    body = compact(text)
+    key_of = code_key if part.get("type") in ("code", "vscode") else compact   # in code, indentation is a change
+    unchanged = lambda original: key_of(text) == key_of(textwrap.dedent(original))
+    if not body or unchanged(part.get("prefill", "")):
         return False
     key = body.lower()
     if any(compact(x).lower() == key for x in rules.get("allowedShort", {}).get(part["label"], [])):
@@ -527,7 +542,7 @@ def part_attempted(part, saved, rules):
     if len(body) < rules.get("minLength", 0):
         return False
     pid = part["label"].split("(")[0]
-    return not any(compact(s) == body for s in rules.get("starter", {}).get(pid, []))
+    return not any(unchanged(s) for s in rules.get("starter", {}).get(pid, []))
 
 
 def score(answers, lab):
@@ -795,8 +810,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 self.send_message(503, "No lab to open", why)
             return
+        if self.headers.get("X-Worksheet-Tab"):
+            srv.saw_tab()
         if lab == "hello" and rest == "":
-            self.send_json({"app": "cisc179", "version": LAUNCHER_VERSION, "settings": srv.settings_dir or ""})
+            info = {"app": "cisc179", "version": LAUNCHER_VERSION, "settings": srv.settings_dir or ""}
+            if urllib.parse.parse_qs(url.query).get("tab"):
+                srv.poke += 1   # the page's next ping sees this and shows its green line
+                info["tab"] = srv.wait_for_tab(time.monotonic(), TAB_WAIT)
+            self.send_json(info)
             return
         if not srv.store.known(lab):
             self.send_message(404, "No such lab", "This address isn't a lab. Go to the <a href=\"/\">labs</a>.")
@@ -823,7 +844,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                            403 if rest.startswith("/api/") else 404)
             return
         if rest == "/api/ping":
-            self.send_json({"ok": True})
+            self.send_json({"ok": True, "poke": srv.poke})
         elif rest == "/api/labs":
             srv.store.maybe_refresh()
             self.send_json(srv.lab_list())
@@ -1031,10 +1052,24 @@ class Launcher(http.server.ThreadingHTTPServer):
         self.folder_lock = threading.Lock()   # one Change folder at a time
         self.run_lock = threading.Lock()
         self.current = None   # the one Run that may be alive, whichever lab started it
+        self.tab_check = threading.Condition()
+        self.tab_at = None    # when an open page last checked in
+        self.poke = 0
 
     @property
     def port(self):
         return self.server_address[1]
+
+    # ---- open pages
+    def saw_tab(self):
+        with self.tab_check:
+            self.tab_at = time.monotonic()
+            self.tab_check.notify_all()
+
+    def wait_for_tab(self, since, seconds):
+        """True once a page has checked in at or after `since` (time.monotonic()), False after `seconds` without."""
+        with self.tab_check:
+            return self.tab_check.wait_for(lambda: self.tab_at is not None and self.tab_at >= since, seconds)
 
     def lab_folder(self, lab):
         return self.settings.folder_for(lab) or self.default_dir
@@ -1373,6 +1408,24 @@ def make_server(source, port=8179, data_dir=None, settings_dir=None, cache_dir=N
         return Launcher(0, store, data_dir, settings_dir, run_timeout)
 
 
+def open_unless_open(server, url, since):
+    """Opens the labs page, unless a page left open from an earlier run reconnects first."""
+    if server.wait_for_tab(since, TAB_WAIT):
+        print(f"Your labs page is already open in your browser: switch to that tab. (Can't find it? Open {url})")
+        sys.stdout.flush()
+    else:
+        webbrowser.open(url)
+
+
+def tab_is_open(url):
+    """Asks the launcher already running at url whether a page is open on it."""
+    try:
+        with urllib.request.urlopen(url + "hello?tab=1", timeout=TAB_WAIT + 4) as r:
+            return json.loads(r.read().decode("utf-8")).get("tab") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def running_launcher(port, settings_dir):
     """The address of a cisc179.py already serving on this port with the same settings, or None."""
     try:
@@ -1401,6 +1454,14 @@ def main(argv=None):
     ap.add_argument("--labs-url", default=None, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
+    if TEMPLATE_HTML is None and not os.path.isfile(TEMPLATE_FILE):   # the source file, copied on its own
+        print("This copy of cisc179.py is missing the worksheet page, so it can't run on its own.\n"
+              "Students: download cisc179.py from Canvas.\n"
+              "Instructors: run `python launcher/bundle.py` and use dist/cisc179.py.", file=sys.stderr)
+        if not args.no_browser and sys.stdin and sys.stdin.isatty():
+            input("Press Enter to close.")   # a double-clicked window would vanish with the message
+        return 2
+
     settings_dir = os.path.abspath(args.settings_dir or SETTINGS_DIR)
     if args.local:
         if not os.path.isdir(args.local):
@@ -1415,9 +1476,15 @@ def main(argv=None):
     if args.port:
         other = running_launcher(args.port, settings_dir)
         if other:
-            print(f"cisc179.py is already running in another window: {other}")
+            print(f"cisc179.py is already running in another terminal: {other}")
             if not args.no_browser:
-                webbrowser.open(other)
+                print("Looking for your open labs page...", flush=True)
+                if tab_is_open(other):
+                    print(f"It's already open in your browser: switch to that tab. (Can't find it? Open {other})", flush=True)
+                    if sys.stdin and sys.stdin.isatty():
+                        time.sleep(8)   # a double-clicked terminal closes on exit; leave time to read this
+                else:
+                    webbrowser.open(other)
             return 0
     server = make_server(source, args.port, os.path.abspath(args.data_dir) if args.data_dir else None,
                          settings_dir, cache_dir, args.timeout)
@@ -1434,10 +1501,15 @@ def main(argv=None):
     print(f"  Page:     {url}")
     print(f"  Answers:  {server.default_dir if not server.settings.data['default_folder'] else server.settings.data['default_folder']}"
           " (or the folder you choose with Change folder)")
-    print("Keep this window open while you work. Close it or press Ctrl+C to stop.")
+    print("Keep this terminal open while you work. Close it or press Ctrl+C to stop.")
     sys.stdout.flush()
     if not args.no_browser:
-        threading.Timer(0.3, webbrowser.open, args=(url,)).start()
+        if server.settings.data["last_lab"]:   # used before, so a page may still be open
+            print("Looking for your open labs page...")
+            sys.stdout.flush()
+            threading.Thread(target=open_unless_open, args=(server, url, time.monotonic()), daemon=True).start()
+        else:
+            threading.Timer(0.3, webbrowser.open, args=(url,)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -386,7 +386,7 @@ Both of these are **semantic** (logic) errors. Python reads the code fine, and n
 
 #### (b) code
 
-Copy one of Ana's versions into the code cell and fix it. Test it with `"X--XX-"` (expect 3), `"------"` (expect 0), and `""` (expect 0).
+Copy one of Naomi's versions into your code box and fix it. Test it with `"X--XX-"` (expect 3), `"------"` (expect 0), and `""` (expect 0).
 
 ##### Solution
 
@@ -510,15 +510,15 @@ def print_route():
     print(route)
 ```
 
-Trace it for `stops = "NQRW"`. What prints? Why is the arrow still at the end? In the code cell, put what it prints in a comment, then fix it by changing only the `if` line, and test with `"NQRW"` and `"N"`.
+Trace it for `stops = "NQRW"`. What prints? Why is the arrow still at the end? In your code box, put what it prints in a comment, then fix it by changing only the `if` line, and test with `"NQRW"` and `"N"`.
 
 ##### Solution
 
-Sam's version still prints `"N -> Q -> R -> W -> "`. `len(stops)` is 4, so `i` goes 0, 1, 2, 3, and `i < 4` is True **every** time, even for the last stop. The `if` never skips anything.
+Mateo's version still prints `"N -> Q -> R -> W -> "`. `len(stops)` is 4, so `i` goes 0, 1, 2, 3, and `i < 4` is True **every** time, even for the last stop. The `if` never skips anything.
 
 The last index is `len(stops) - 1`, so the `if` should stop one earlier:
 ```python
-# Sam's version printed "N -> Q -> R -> W -> " (the arrow was still at the end).
+# Mateo's version printed "N -> Q -> R -> W -> " (the arrow was still at the end).
 stops = "NQRW"
 
 def print_route():
@@ -730,9 +730,9 @@ Before you write any code, fill in the expected results in the table in your ans
 
 `""` has no moves, so you stay at floor 0. `"D"` and `"DDU"` test the rule about the ground floor: going down at floor 0 does nothing, so `"DDU"` is 0, 0, then up to 1. If you got `-1` for `"DDU"`, look at the rule again.
 
-#### (b) code
+#### (b) vscode
 
-Turn Copilot inline suggestions **on** and write the function. *Tip:* try writing the docstring or a comment first and see what Copilot suggests. Then call your function with every row of your table and check the results. Add a comment with one sentence saying whether Copilot's suggestion passed all your tests, and if not, which row caught the problem.
+Click **Open in VS Code**. In VS Code, turn Copilot inline suggestions **on** (use the Copilot icon in the bar at the bottom) and write the function in the file that opened. Save (Ctrl+S) to send it to this page. *Tip:* try writing the docstring or a comment first and see what Copilot suggests. Then call your function with every row of your table and check the results. Add a comment with one sentence saying whether Copilot's suggestion passed all your tests, and if not, which row caught the problem.
 
 ##### Solution
 
