@@ -1,7 +1,7 @@
 {
  "format": "cisc179-index",
  "format_version": 1,
- "updated_at": "2026-12-05T22:39:29+00:00",
+ "updated_at": "2026-12-06T05:17:16+00:00",
  "labs": [
   {
    "lab": "lab2",
@@ -21,6 +21,28 @@
    "note": "",
    "built_at": "2026-12-05T22:39:29+00:00",
    "file": "labs/week3.json",
+   "sets": 7,
+   "problems": 11,
+   "parts": 21
+  },
+  {
+   "lab": "vars-and-funcs",
+   "title": "1: Variables and Functions",
+   "version": "766fdad7f2a2",
+   "note": "",
+   "built_at": "2026-12-06T05:17:10+00:00",
+   "file": "labs/vars-and-funcs.json",
+   "sets": 8,
+   "problems": 29,
+   "parts": 52
+  },
+  {
+   "lab": "loops",
+   "title": "3: Loops",
+   "version": "1a4eff461b85",
+   "note": "",
+   "built_at": "2026-12-06T05:17:16+00:00",
+   "file": "labs/loops.json",
    "sets": 7,
    "problems": 11,
    "parts": 21
