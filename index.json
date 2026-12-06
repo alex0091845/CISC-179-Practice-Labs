@@ -4,28 +4,6 @@
  "updated_at": "2026-12-06T05:17:16+00:00",
  "labs": [
   {
-   "lab": "lab2",
-   "title": "Week 1 Practice Worksheet: Variables and Functions",
-   "version": "6edd5c14522a",
-   "note": "",
-   "built_at": "2026-12-05T18:35:07+00:00",
-   "file": "labs/lab2.json",
-   "sets": 8,
-   "problems": 29,
-   "parts": 52
-  },
-  {
-   "lab": "week3",
-   "title": "Week 3 Practice Worksheet: Loops",
-   "version": "6c29fd4d7b09",
-   "note": "",
-   "built_at": "2026-12-05T22:39:29+00:00",
-   "file": "labs/week3.json",
-   "sets": 7,
-   "problems": 11,
-   "parts": 21
-  },
-  {
    "lab": "vars-and-funcs",
    "title": "1: Variables and Functions",
    "version": "766fdad7f2a2",
