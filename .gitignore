@@ -12,6 +12,7 @@
 !/labs/
 !/versions/
 !/launcher/
+!/tests/
 
 /.github/*
 !/.github/README.md
@@ -22,6 +23,8 @@
 !/versions/*.json
 /launcher/*
 !/launcher/*.py
+/tests/*
+!/tests/test_lab_identity.py
 
 # Never, even inside the folders above: answers files, gradebooks, grader output
 *answers*

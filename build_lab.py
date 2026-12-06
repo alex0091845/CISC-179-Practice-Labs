@@ -49,9 +49,9 @@ HEADING_RE = re.compile(r"^(#{1,5})\s")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 VIDEO_RE = re.compile(r"^\*(Video:.*)\*\s*$")
 LAB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")   # the launcher's rule: a lab id is part of an address
-RESERVED = {"hello"}   # the launcher's own address
+RESERVED = {"api", "hello"}   # the launcher's own addresses
 INDEX_FORMAT = "cisc179-index"
-PAGE_KEYS = {"byline", "note"}  # front-matter keys that aren't grading rules
+PAGE_KEYS = {"byline", "note", "lab_id"}  # front-matter keys that aren't grading rules
 CODE_TYPES = ("code", "vscode")  # a vscode part is a code part written in VS Code (the page links it to a .py file)
 # The text a vscode part with no '##### Start' begins with: the first line of its .py file. Being the part's starting
 # text, it doesn't count as an attempt, on the page or in the grader.
@@ -103,6 +103,8 @@ def front_matter(lines):
         key, sep, value = line.partition(":")
         if not sep:
             raise LabError(f"line {i + 1}: front matter lines look like 'key: value', got {line!r}")
+        if key.strip() == "lab_id" and "lab_id" in meta:
+            raise LabError(f"line {i + 1}: lab_id is specified more than once")
         value = value.strip()
         try:
             meta[key.strip()] = json.loads(value)
@@ -322,8 +324,12 @@ def build(md_path):
     """Lab Markdown file -> page data (without version/built_at). Raises LabError."""
     md_path = Path(md_path)
     meta, title, intro, sets = parse(md_path.read_text(encoding="utf-8-sig"))
+    lab = meta.get("lab_id")
+    if not isinstance(lab, str) or not LAB_ID.fullmatch(lab) or lab.lower() in RESERVED:
+        raise LabError("front matter must include a permanent lab_id: a string of 1-64 letters, digits, - or _, "
+                       "starting with a letter or digit and not " + " or ".join(sorted(RESERVED)) + ". "
+                       "For an existing lab use its original id; never change it after publishing.")
     cfg = lab_config(meta)
-    lab = md_path.stem
     out_sets = [{"n": s["n"], "title": s["title"], "problems": [
         {"id": p["id"], "kind": p["kind"], "title": p["title"], "video": p["video"], "stem_html": html(p["stem"]),
          "parts": [{"label": x["label"], "short": x["short"], "type": x["type"], "prefill": x["prefill"],
@@ -346,7 +352,9 @@ def labels(data):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("lab", type=Path, help="the lab's .md file")
-    ap.add_argument("-o", "--out", type=Path, help="the .json to write (default: next to the .md)")
+    output = ap.add_mutually_exclusive_group()
+    output.add_argument("-o", "--out", type=Path, help="the .json to write (default: <lab_id>.json next to the .md)")
+    output.add_argument("--out-dir", type=Path, help="write <lab_id>.json in this folder")
     ap.add_argument("--versions", type=Path, help="folder for old versions (default: versions/ beside the .json's folder)")
     ap.add_argument("--allow-removed", action="store_true", help="build even if labels were renamed or removed")
     ap.add_argument("--index", type=Path, help="the lab list to update (default: index.json beside versions/)")
@@ -355,15 +363,15 @@ def main(argv=None):
                     "(keeps answers in that tab only; Run and saving to a file need "
                     "launcher/cisc179.py)")
     a = ap.parse_args(argv)
-    out = a.out or a.lab.with_suffix(".json")
-    versions = a.versions or out.resolve().parent.parent / "versions"
-    index_path = None if a.no_index else (a.index or out.resolve().parent.parent / "index.json")
-    lab_id = a.lab.stem
-    if not LAB_ID.match(lab_id) or lab_id.lower() in RESERVED:
-        print(f"{a.lab}: not built. The file name becomes the lab's id, in addresses and file names, so it may have "
-              f"only letters, digits, - and _ (and not be {', '.join(sorted(RESERVED))}). Rename the file.",
+    try:
+        data = build(a.lab)
+    except LabError as e:
+        print(f"{a.lab}: not built. Fix these and run again:\n" + "\n".join("  " + x for x in str(e).split("\n")),
               file=sys.stderr)
         return 1
+    out = a.out or (a.out_dir or a.lab.parent) / f"{data['lab']}.json"
+    versions = a.versions or out.resolve().parent.parent / "versions"
+    index_path = None if a.no_index else (a.index or out.resolve().parent.parent / "index.json")
     index = None
     if index_path:
         try:
@@ -371,12 +379,6 @@ def main(argv=None):
         except ValueError as e:
             print(f"{a.lab}: not built. {e}", file=sys.stderr)
             return 1
-    try:
-        data = build(a.lab)
-    except LabError as e:
-        print(f"{a.lab}: not built. Fix these and run again:\n" + "\n".join("  " + x for x in str(e).split("\n")),
-              file=sys.stderr)
-        return 1
     data["version"] = content_version(data)
     data["built_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -385,8 +387,13 @@ def main(argv=None):
         try:
             prev = json.loads(out.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            print(f"warning: can't read the previous build {out}, so renamed labels aren't checked", file=sys.stderr)
-    if prev:
+            print(f"{a.lab}: not built. Can't read the previous build {out}; cannot check saved answers.", file=sys.stderr)
+            return 1
+    if out.exists():
+        if not isinstance(prev, dict) or prev.get("lab") != data["lab"]:
+            print(f"{a.lab}: not built. {out} belongs to another lab or isn't a lab; choose another output.",
+                  file=sys.stderr)
+            return 1
         gone = [x for x in labels(prev) if x not in set(labels(data))]
         if gone and not a.allow_removed:
             print(f"{a.lab}: not built. These labels were in the last build but are gone now: {', '.join(gone)}.\n"

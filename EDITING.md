@@ -26,7 +26,7 @@ Run every command below from that folder. On a Mac, type `python3` and `pip3` in
 4. In the page, click ☰, open **All labs**, then click **! Updated: click to update** on the lab (on the home page it is on the lab's card). Each save that changes the lab makes a new version, so click it again after the next save.
 5. Press Ctrl+C in the terminal when you're done.
 
-To add a lab, make a new file in `labs/`, such as `labs/week4.md`. The file name becomes the lab's id, so use only letters, digits, `-` and `_`. Restart the preview if the new lab doesn't appear in the list.
+To add a lab, make a new file in `labs/`, such as `labs/week4.md`, and put a unique permanent `lab_id: week4` in its front matter. See [labs/README.md](labs/README.md) for the format. Restart the preview if the new lab doesn't appear in the list.
 
 The preview changes nothing in this folder. Code you run and answers you type stay in a temporary folder.
 
@@ -44,7 +44,7 @@ Only people with write access to the repository can publish to it. To publish yo
    ```
 3. Send it to GitHub:
    ```
-   git add labs index.json versions/week3-*.json
+   git add -A -- labs index.json versions
    git status
    git commit -m "Week 3: fixed P1.2"
    git push
@@ -52,10 +52,12 @@ Only people with write access to the repository can publish to it. To publish yo
    `git status` shows what is about to be published. Check it before you commit.
 
 Students see **Updated** within a few minutes. Their answers carry over, and those who don't click it keep the old version.
+You can rename a Markdown file and rebuild using its new name; keep its `lab_id` unchanged. The generated JSON still uses the ID, and a filename-only rename does not create an update.
 
 Rules that protect students' answers:
 
 - **Don't rename or remove a part label** (such as `1.2(a)`) once students have started. The build refuses unless you add `--allow-removed`.
+- **Never change or reuse a published `lab_id`.** It identifies students' answers, settings, and grading versions. A new lab needs its own ID.
 - **Never delete a published file in `versions/`.** Grading needs the version each student worked on.
 - **Never put student work in this folder.**
 
