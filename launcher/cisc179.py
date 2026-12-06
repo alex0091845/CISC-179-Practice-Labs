@@ -29,7 +29,7 @@ Where things are
                                "parts"}], "launcher": {"version", "note"} (optional, edited by hand)}. The last lab
                                in the list is the newest.
     LABS_URL/<file>            a lab's page data (build_lab.py output), e.g. labs/lab2.json
-    ~/.cisc179/settings.json   {"default_folder", "labs": {lab: folder}, "last_lab"}
+    ~/.cisc179/settings.json   {"default_folder", "labs": {lab: folder}, "last_lab", "intro_seen"}
     ~/.cisc179/labs/           the cache: index.json (the last list downloaded) and in-use/<lab>.json, the version
                                of each lab this student works on. A lab is downloaded the first time it's opened and
                                then kept, so labs work offline. When the list has a newer version, the page's lab list
@@ -40,7 +40,11 @@ Where things are
                                A lab is pinned to its folder the first time its answers are saved.
 
 Addresses
-    GET  /                     redirects to the lab used last, else the newest lab (or a page saying why it can't)
+    GET  /                     the home page: the same page as a lab's, with {"home": true, ...} for its data. It
+                               shows Getting started until the student closes it once ("intro_seen"), then a
+                               dashboard of the labs. A lab id can't be "api" or "hello".
+    GET  /api/ping, /api/labs  as under /<lab>/ below, for the home page
+    POST /api/intro-seen       Getting started was closed: the home page opens on the dashboard from now on
     GET  /<lab>/               the page for that lab. Everything the page asks is relative to it:
     GET  /<lab>/api/ping, /api/state, /api/session, /api/labs, /api/run/stream?id=&token=
     POST /<lab>/api/save, /api/open-folder, /api/change-folder, /api/vscode/file, /api/vscode/open, /api/update,
@@ -803,15 +807,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         lab, rest, url = r
         srv = self.server
-        if lab == "" and rest == "":
-            home, why = srv.home()
-            if home:
-                self.redirect(f"/{home}/")
-            else:
-                self.send_message(503, "No lab to open", why)
-            return
         if self.headers.get("X-Worksheet-Tab"):
             srv.saw_tab()
+        if lab == "" and rest == "":
+            self.send_bytes(200, srv.home_bytes(), "text/html; charset=utf-8")
+            return
+        if lab == "api":   # the home page's calls
+            if not self.authorized():
+                self.send_json({"error": "forbidden"}, 403)
+            elif rest == "/ping":
+                self.send_json({"ok": True, "poke": srv.poke})
+            elif rest == "/labs":
+                srv.store.maybe_refresh()
+                self.send_json(srv.lab_list())
+            else:
+                self.send_json({"error": "not found"}, 404)
+            return
         if lab == "hello" and rest == "":
             info = {"app": "cisc179", "version": LAUNCHER_VERSION, "settings": srv.settings_dir or ""}
             if urllib.parse.parse_qs(url.query).get("tab"):
@@ -906,6 +917,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         lab, rest, _ = r
         srv = self.server
+        if lab == "api" and rest == "/intro-seen":
+            if not self.authorized():
+                self.send_json({"error": "forbidden"}, 403)
+            else:
+                srv.settings.set_intro_seen()
+                self.send_json({"ok": True})
+            return
         if rest not in self.POSTS or not srv.store.known(lab):
             self.send_json({"error": "not found"}, 404)
             return
@@ -1110,6 +1128,15 @@ class Launcher(http.server.ThreadingHTTPServer):
         return None, ("Couldn't download the labs: " + html_escape(store.error or "no connection") + ". Check your "
                       "internet connection, then reload this page.")
 
+    def home_bytes(self):
+        """The home page: the lab page's template with no lab in it (see "home" in the page)."""
+        lab, why = self.home()   # a lab to open, or why there's none (shown when the list is empty)
+        last = self.settings.data["last_lab"]
+        data = {"home": True, "lab": "", "title": "CISC 179 Practice Labs", "sets": [],
+                "intro": not self.settings.data["intro_seen"], "last": last if last and lab else "",
+                "why": "" if lab else why}
+        return self.fill_page(data)
+
     def lab_list(self):
         store = self.store
         listed = store.entries()
@@ -1126,7 +1153,8 @@ class Launcher(http.server.ThreadingHTTPServer):
                          "version": mine["version"] if mine else latest, "latest": latest,
                          "note": e.get("note", "") if mine is None or latest != mine["version"] else mine.get("note", ""),
                          "updated": bool(mine and latest and latest != mine["version"]),
-                         "available": store.available(lab), "progress": self.progress(lab, mine)})
+                         "available": store.available(lab), "progress": self.progress(lab, mine),
+                         "stats": self.stats(lab, mine), **self.size(e, mine)})
         if store.online is False:
             message = OFFLINE
         elif store.online is None:
@@ -1137,19 +1165,42 @@ class Launcher(http.server.ThreadingHTTPServer):
                                          "error": store.error},
                 "launcher_update": self.launcher_update()}
 
-    def progress(self, lab, data):
-        if data is None:
-            return ""
+    def read_answers(self, lab):
+        """The lab's answers file: (dict, None), or (None, "missing") or (None, "bad")."""
         path = os.path.join(self.lab_folder(lab), f"{lab}-answers.json")
         try:
             with open(path, encoding="utf-8") as f:
-                answers = json.load(f)
+                return json.load(f), None
         except FileNotFoundError:
-            return "Not started"
+            return None, "missing"
         except (OSError, ValueError):
-            return "Can't read the answers file"
+            return None, "bad"
+
+    def progress(self, lab, data):
+        if data is None:
+            return ""
+        answers, why = self.read_answers(lab)
+        if why:
+            return "Not started" if why == "missing" else "Can't read the answers file"
         t = score(answers, data)
         return f"{t['points']}/{t['total']} points · {t['attempted']}/{t['problems']} problems attempted"
+
+    @staticmethod
+    def size(entry, data):
+        """{"sets", "problems"}: counted in the lab in use, else as the lab list gives them (0 if it doesn't)."""
+        if data is not None:
+            return {"sets": len(data["sets"]), "problems": sum(len(s["problems"]) for s in data["sets"])}
+        return {k: entry[k] if isinstance(entry.get(k), int) else 0 for k in ("sets", "problems")}
+
+    def stats(self, lab, data):
+        """{"points", "total", "attempted", "problems"} for the dashboard's bars, or None if there's nothing to count."""
+        if data is None:
+            return None
+        answers, why = self.read_answers(lab)
+        if why == "bad":
+            return None
+        t = score(answers or {}, data)
+        return {k: t[k] for k in ("points", "total", "attempted", "problems")}
 
     def launcher_update(self):
         info = self.store.extra("launcher")
@@ -1167,13 +1218,16 @@ class Launcher(http.server.ThreadingHTTPServer):
                     folder=room.data_dir, files=room.code_files())
 
     def page_bytes(self, room):
+        return self.fill_page(room.lab)
+
+    def fill_page(self, data):
         page = TEMPLATE_HTML
         if page is None:
             with open(TEMPLATE_FILE, encoding="utf-8") as f:
                 page = f.read()
         page = page.replace("__TOKEN__", self.token)   # first, so lab text can't hold the placeholder
-        payload = json.dumps(room.lab, ensure_ascii=False).replace("</", "<\\/")
-        return page.replace("__TITLE__", html_escape(room.lab["title"])).replace("/*__DATA__*/null", payload).encode("utf-8")
+        payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+        return page.replace("__TITLE__", html_escape(data["title"])).replace("/*__DATA__*/null", payload).encode("utf-8")
 
     # ---- runs (one at a time, whichever lab started it)
     def start_run(self, code):
@@ -1242,13 +1296,14 @@ def write_json_atomic(path, obj, indent=2):
 
 
 class Settings:
-    """<settings dir>/settings.json: {"default_folder": str or null, "labs": {lab: folder}, "last_lab": str or null}.
+    """<settings dir>/settings.json: {"default_folder": str or null, "labs": {lab: folder}, "last_lab": str or null,
+    "intro_seen": bool}.
     Kept outside the student's folders, so moving a folder doesn't lose it. No settings dir: in memory only."""
 
     def __init__(self, folder):
         self.path = os.path.join(folder, "settings.json") if folder else None
         self.lock = threading.Lock()
-        self.data = {"default_folder": None, "labs": {}, "last_lab": None}
+        self.data = {"default_folder": None, "labs": {}, "last_lab": None, "intro_seen": False}
         if self.path and os.path.exists(self.path):
             try:
                 with open(self.path, encoding="utf-8") as f:
@@ -1256,6 +1311,7 @@ class Settings:
                 for key in ("default_folder", "last_lab"):
                     if isinstance(saved.get(key), str):
                         self.data[key] = saved[key]
+                self.data["intro_seen"] = saved.get("intro_seen") is True
                 if isinstance(saved.get("labs"), dict):
                     self.data["labs"] = {k: v for k, v in saved["labs"].items() if isinstance(v, str)}
             except (OSError, ValueError, AttributeError) as e:
@@ -1275,6 +1331,16 @@ class Settings:
             if default:
                 self.data["default_folder"] = folder
             self.write()
+
+    def set_intro_seen(self):
+        with self.lock:
+            if self.data["intro_seen"]:
+                return
+            self.data["intro_seen"] = True
+            try:
+                self.write()
+            except OSError:
+                pass
 
     def set_last(self, lab):
         with self.lock:
@@ -1504,7 +1570,7 @@ def main(argv=None):
     print("Keep this terminal open while you work. Close it or press Ctrl+C to stop.")
     sys.stdout.flush()
     if not args.no_browser:
-        if server.settings.data["last_lab"]:   # used before, so a page may still be open
+        if server.settings.data["last_lab"] or server.settings.data["intro_seen"]:   # used before: a page may be open
             print("Looking for your open labs page...")
             sys.stdout.flush()
             threading.Thread(target=open_unless_open, args=(server, url, time.monotonic()), daemon=True).start()

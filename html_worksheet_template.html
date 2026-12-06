@@ -13,8 +13,11 @@
    PICTURE the progress map: one tile per problem, grouped by set, filling in as you go; it is also the navigation
    COLOUR stone ground, white panels, black ink (header strips stay white in dark mode too), brick for actions; blue = attempted, green = checked
    TYPE Schibsted Grotesk for everything, JetBrains Mono for code and answers
-   LAYOUT sticky top bar (☰ at the far left, title, score, save status, centred map); the contents (labs, this lab)
-   are a drawer that slides over the page from ☰ at every width, so the page never shifts. A problem card (900px and
+   LAYOUT sticky top bar (☰ at the far left, title, score, save status, centred map); the contents are a drawer that
+   slides over the page from ☰ at every width, so the page never shifts. The drawer lists Home, then categories (This
+   lab, All labs, Your answers file), each a header with a chevron that opens its list; one is open at a time.
+   HOME the launcher serves this same page at / with {"home": true} for its data: Getting started the first time, then
+   a dashboard of every lab, one card each with its progress. Only the drawer and the top bar's ☰ and title show. A problem card (900px and
    up) is a fixed workspace like a coding site: its header on a rounded white strip under the top bar, then two panels
    down to the bottom bar, each scrolling on its own, with a draggable divider: the question on the left, the work on
    the right (parts (a), (b) as an accordion of white panels: attempt, solution, rating). Below 900px the page
@@ -86,8 +89,23 @@ h1:focus:not(:focus-visible),h2:focus:not(:focus-visible){outline:none}
 .side{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);z-index:8;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;border-right:1px solid var(--rule);padding:0 10px 30px;visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility 0s .2s}
 body.drawer .side{visibility:visible;transform:none;box-shadow:0 0 30px #0006;transition:transform .2s}
 body.drawer .shade{display:block;position:fixed;inset:0;z-index:7;background:#0005}
-.sidetop{display:flex;justify-content:flex-end;padding-top:10px}
-.side h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:16px 8px 4px}
+.sidetop{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0 10px 8px}
+.sidename{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute)}
+/* The drawer's categories: Home is a plain link; the others are a header button (icon, name, chevron) over a list
+   that shows only while the category is open. setCat() keeps one open at a time. */
+.cats{display:flex;flex-direction:column;gap:8px}
+.catgrp,a.cat{border:1px solid var(--rule);border-radius:10px;background:var(--panel);overflow:hidden}
+.cat{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 12px;border:0;background:none;cursor:pointer;font-size:15px;font-weight:600;text-align:left;color:inherit;text-decoration:none}
+.cat:hover{background:var(--soft)}
+.cat .catic{width:20px;height:20px;flex:none;color:var(--mute)}
+.cat .cattx{flex:1}
+.cat .chev{width:20px;height:20px;color:var(--mute);transform:rotate(-90deg)}
+.cat[aria-expanded=true] .chev{transform:none}
+.cat[aria-expanded=true]{border-bottom:1px solid var(--rule)}
+a.cat[aria-current=page]{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.cat .dot{width:10px;height:10px;border-radius:50%;background:var(--callout);flex:none}
+.catbody{padding:4px 4px 8px;background:var(--bg)}
+.catbody>h4:first-child{margin-top:6px}
 .side h4{font-size:13px;margin:12px 8px 2px;color:var(--mute);font-weight:600}
 .side h4.met{color:var(--done)}
 .item{display:flex;align-items:baseline;gap:8px;width:100%;background:none;border:0;border-radius:7px;padding:6px 8px;text-align:left;cursor:pointer;font-size:14px;line-height:1.35}
@@ -281,7 +299,7 @@ body.probmode footer{display:none}
 .sv-path{display:block;font:13px/1.45 "JetBrains Mono",ui-monospace,Consolas,monospace;overflow-wrap:anywhere;margin:2px 0}
 .sv-time{color:var(--mute)}
 .savebox .acts{margin-top:8px}
-.side .savebox{margin:4px 4px 0}
+.side .savebox{margin:4px 4px 0;background:var(--panel)}
 .saved.bad{color:var(--brick);font-weight:600;white-space:normal}
 button.saved{background:none;border:0;padding:0;cursor:pointer;text-align:right}
 button.saved:hover{text-decoration:underline}
@@ -344,6 +362,29 @@ button.saved:hover{text-decoration:underline}
 .ed .ed-ta[readonly]{caret-color:transparent}
 .hide{display:none!important}
 body.drawer{overflow:hidden}
+/* Home: Getting started (first visit), then the dashboard: a grid of lab cards. The bar keeps only ☰ and the title. */
+body.home .barrow>:not(.barleft),body.home #box,body.home footer,body.home .nav{display:none!important}
+#home{max-width:1080px;margin:0 auto}
+.intro{max-width:660px;margin:4vh auto 0}
+.intro ol{padding-left:22px;margin:8px 0 4px}.intro li{margin:8px 0}
+.intro .tip{font-size:14px}
+.dashhd{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:6px 16px}
+.dashhd h1{margin-bottom:2px}.dashhd .by{margin:0}
+.labgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:14px;margin:18px 0 30px}
+.labcard{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--rule);border-left:5px solid var(--rule);border-radius:12px;padding:16px 18px}
+.labcard.started{border-left-color:var(--att)}.labcard.complete{border-left-color:var(--done)}
+.labcard h2{font-size:19px;line-height:1.25;margin:0;letter-spacing:-.01em}
+.labcard .meta{font-size:13px;color:var(--mute);margin:0}
+.labcard .tags{display:flex;flex-wrap:wrap;gap:6px}
+.labcard .tag.last{color:var(--ink);border-style:solid;border-color:var(--ink)}
+.meter{height:8px;border-radius:99px;background:var(--soft);border:1px solid var(--rule);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--att);border-radius:99px}
+.labcard.complete .meter i{background:var(--done)}
+.labcard .prog{font-size:14px;margin:0;font-variant-numeric:tabular-nums}
+.labcard .upd{padding:0}
+.labcard .acts{margin-top:auto;padding-top:4px;display:flex;flex-wrap:wrap;gap:8px}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.dash .labnote{margin:12px 0 0}
 @media(max-width:899px){
 .navin{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"pr fw" "ps fs"}
 .navl,.navr{display:contents}#prevSet,#prev{justify-self:start}#fwd,#fwdSet{justify-self:end}#prevSet,#prev,#fwd,#fwdSet{max-width:100%}
@@ -369,15 +410,44 @@ body.drawer{overflow:hidden}
 </header>
 <div class="shade" id="shade"></div>
 <aside class="side" id="side" aria-label="Contents">
-  <div class="sidetop"><button type="button" class="btn small" id="sideClose" aria-label="Close the contents">✕</button></div>
-  <h3>Your answers file</h3>
-  <div class="savebox"></div>
-  <h3>Labs</h3>
-  <div id="labs"></div>
-  <h3>This lab</h3>
-  <nav id="toc" aria-label="This lab"></nav>
+  <div class="sidetop"><span class="sidename">CISC 179 Practice Labs</span><button type="button" class="btn small" id="sideClose" aria-label="Close the contents">✕</button></div>
+  <div class="cats">
+    <a class="cat" id="catHome" href="/"><svg class="catic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="cattx">Home</span></a>
+    <section class="catgrp" id="catLab">
+      <button type="button" class="cat" data-cat="lab" aria-expanded="false" aria-controls="catb-lab"><svg class="catic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z M9 10h6 M9 14h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="cattx">This lab</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="catbody" id="catb-lab" hidden><nav id="toc" aria-label="This lab"></nav></div>
+    </section>
+    <section class="catgrp" id="catLabs">
+      <button type="button" class="cat" data-cat="labs" aria-expanded="false" aria-controls="catb-labs"><svg class="catic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16 M4 12h16 M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cattx">All labs</span><span class="dot hide" id="labsDot" title="News in the lab list"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="catbody" id="catb-labs" hidden><div id="labs"></div></div>
+    </section>
+    <section class="catgrp" id="catFile">
+      <button type="button" class="cat" data-cat="file" aria-expanded="false" aria-controls="catb-file"><svg class="catic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="cattx">Your answers file</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="catbody" id="catb-file" hidden><div class="savebox"></div></div>
+    </section>
+  </div>
 </aside>
 <main>
+  <div id="home" class="hide">
+    <section class="box intro hide" id="introCard">
+      <h1 tabindex="-1">Getting started</h1>
+      <p class="by">Practice Python one problem at a time. This takes a minute to read.</p>
+      <ol>
+        <li><b>Pick a lab</b> on the next page. Each lab is a few sets of practice problems.</li>
+        <li><b>Try each part first</b>, then click <b>Show solution</b> and say how your attempt went.</li>
+        <li><b>Your answers save by themselves</b> to a file on this computer. Keep the terminal window open while you work.</li>
+        <li><b>When you're done</b>, go to <b>Finish</b>, click <b>Ready to submit</b> and upload your answers file to Canvas.</li>
+      </ol>
+      <p class="tip">☰ at the top left opens the menu: Home, this lab's problems, all labs and your answers file.</p>
+      <button type="button" class="btn pri big" id="introDone">Show my labs →</button>
+    </section>
+    <section class="dash hide" id="dash">
+      <div class="dashhd"><div><h1 tabindex="-1">Practice labs</h1><p class="by">Pick a lab to work on. Your progress is saved on this computer.</p></div>
+        <button type="button" class="btn small" id="introAgain">Getting started</button></div>
+      <div id="dashNotes"></div>
+      <div class="labgrid" id="labGrid"></div>
+    </section>
+  </div>
   <div class="box" id="box">
     <section class="card hide" id="card-start" data-card-id="start">
       <h1 id="title" tabindex="-1"></h1>
@@ -434,6 +504,7 @@ body.drawer{overflow:hidden}
 {
 const D = /*__DATA__*/null;
 const LAB = D.lab || D.id;
+const HOME = D.home === true;   // the home page (/): Getting started, then the dashboard. No lab, nothing to save
 const KEY = "ws:" + LAB;
 // The launcher (launcher/cisc179.py) fills in the token. Without it this is a --preview page:
 // it shows the lab, keeps answers in this tab only (sessionStorage, so Reload works while looking), and can't Run.
@@ -506,7 +577,8 @@ function showSaved() {
   if (!SERVED) text = "Preview: not saved to a file";
   else if (conn.conflict) { text = "Not saved: your answers file changed while this tab was disconnected. Copy anything you need from here, then reload."; bad = true; }
   else if (!conn.ok && conn.error) { text = "Not saved: " + conn.error; bad = true; }
-  else if (!conn.ok || conn.stale) { text = "Not connected to the terminal, so nothing is being saved. Run cisc179.py again: this page reconnects by itself."; bad = true; }
+  else if (!conn.ok || conn.stale) { text = HOME ? "Not connected to the terminal. Run cisc179.py again: this page reconnects by itself."
+    : "Not connected to the terminal, so nothing is being saved. Run cisc179.py again: this page reconnects by itself."; bad = true; }
   else if (conn.error) { text = "Not saved: " + conn.error; bad = true; }
   else text = conn.savedAt ? "Saved " + clock(conn.savedAt) : "Not saved yet";
   el.textContent = text; el.classList.toggle("bad", bad); el.classList.toggle("hide", bad);   // problems go in the red line
@@ -1017,7 +1089,7 @@ function boot() {
 let labList = [], labInfo = {source: null, launcher_update: ""}, labStat = "", labSig = "";
 const labHref = id => "/" + encodeURIComponent(id) + "/";   // a lab's page
 function renderLabs() {
-  const list = labList.length ? labList : [{lab: LAB, title: D.title, available: true}];
+  const list = labList.length ? labList : HOME ? [] : [{lab: LAB, title: D.title, available: true}];
   const mine = list.find(l => l.lab === LAB);
   let h = labInfo.launcher_update ? `<p class="labnote new">${esc(labInfo.launcher_update)}</p>` : "";
   if (labInfo.source && labInfo.source.message) h += `<p class="labnote">${esc(labInfo.source.message)}</p>`;
@@ -1031,9 +1103,12 @@ function renderLabs() {
     return `<div class="labitem" data-lab="${esc(l.lab)}">${head}${upd}</div>`;
   }).join("");
   $("labs").innerHTML = h;
-  const flag = !!(mine && mine.updated) || !!labInfo.launcher_update;
+  // The orange dot: this lab has an update, or there's a new launcher. On Home the dashboard shows it instead.
+  const flag = !HOME && (!!(mine && mine.updated) || !!labInfo.launcher_update);
   $("menu").classList.toggle("flag", flag);
+  $("labsDot").classList.toggle("hide", !flag);
   $("menu").setAttribute("aria-label", flag ? "Contents (news in the lab list)" : "Contents");
+  if (HOME) renderDash();
 }
 function takeLabs(r) {
   if (!r || !Array.isArray(r.labs)) return;
@@ -1053,10 +1128,67 @@ async function updateLab(id, btn) {
   catch (e) { msg.textContent = e.message; msg.classList.add("bad"); btn.disabled = false; return; }
   if (id === LAB) { conn.loaded = false; location.reload(); } else location.href = labHref(id);
 }
+// ---- Home (/): Getting started until it's closed once, then the dashboard: one card per lab from api/labs.
+function showHome(which, quiet) {   // quiet: on load, so focus stays where the browser put it
+  drawer(false);
+  $("introCard").classList.toggle("hide", which !== "intro");
+  $("dash").classList.toggle("hide", which !== "dash");
+  scrollTo({top: 0, behavior: "instant"});
+  if (!quiet) $(which === "intro" ? "introCard" : "dash").querySelector("h1").focus({preventScroll: true});
+}
+function renderDash() {
+  let notes = labInfo.launcher_update ? `<p class="labnote new">${esc(labInfo.launcher_update)}</p>` : "";
+  if (labInfo.source && labInfo.source.message) notes += `<p class="labnote">${esc(labInfo.source.message)}</p>`;
+  $("dashNotes").innerHTML = notes;
+  if (!labList.length) {
+    $("labGrid").innerHTML = `<p class="labnote">${D.why ? D.why : conn.ok ? "There are no labs yet. Check back later." : "Loading the labs…"}</p>`;
+    return;
+  }
+  $("labGrid").innerHTML = labList.map(l => {
+    const t = l.stats, started = !!t && t.attempted > 0, complete = !!t && t.total > 0 && t.points >= t.total;
+    const size = [l.sets && `${l.sets} set${l.sets > 1 ? "s" : ""}`, (t ? t.problems : l.problems) && `${t ? t.problems : l.problems} problems`].filter(Boolean).join(" · ");
+    const pct = t && t.problems ? Math.round(100 * t.attempted / t.problems) : 0;
+    const prog = !l.available ? `<p class="prog">Needs the internet the first time you open it.</p>`
+      : t ? `<div class="meter" role="img" aria-label="${pct}% of problems attempted"><i style="width:${pct}%"></i></div>
+             <p class="prog">${started ? `${t.attempted}/${t.problems} problems attempted · ${t.points}/${t.total} points` : "Not started"}</p>`
+      : `<p class="prog">${esc(l.progress || "Not started")}</p>`;
+    const tags = (l.lab === D.last ? '<span class="tag last">Last opened</span>' : "") + (complete ? '<span class="tag">Every set complete ✓</span>' : "");
+    const upd = l.updated ? `<div class="upd"><button type="button" class="btn small" data-update="${esc(l.lab)}">! Updated: click to update</button>`
+      + (l.note ? `<p>${esc(l.note)}</p>` : "") + `<p class="updmsg hide" role="status"></p></div>` : "";
+    const open = l.available ? `<a class="btn ${started ? "" : "pri"}" href="${labHref(l.lab)}">${started ? "Continue" : "Start"} →</a>` : "";
+    return `<article class="labcard${complete ? " complete" : started ? " started" : ""}" data-lab="${esc(l.lab)}">
+      <h2>${esc(l.title || l.lab)}</h2>${size ? `<p class="meta">${esc(size)}</p>` : ""}${tags ? `<div class="tags">${tags}</div>` : ""}
+      ${prog}${upd}<div class="acts">${open}</div></article>`;
+  }).join("");
+}
+function homeStart() {
+  document.body.classList.add("home");
+  $("home").classList.remove("hide");
+  $("barTitle").textContent = $("barTitle").title = D.title;
+  ["catLab", "catFile"].forEach(id => $(id).classList.add("hide"));
+  $("catHome").setAttribute("aria-current", "page");
+  setCat("labs");
+  renderLabs();
+  showHome(D.intro ? "intro" : "dash", true);
+  if (!SERVED) return;
+  api("api/labs").then(r => { conn.ok = conn.loaded = true; takeLabs(r); renderDash(); })
+    .catch(() => { conn.ok = false; showSaved(); })
+    .then(() => {
+      startPinging(); setInterval(loadLabs, 60000);
+      try { if (sessionStorage.getItem(BACK)) { sessionStorage.removeItem(BACK); if (conn.ok) welcomeBack("Connected to the terminal."); } } catch (e) {}
+    });
+}
+$("introDone").onclick = () => {
+  if (SERVED) api("api/intro-seen", {}).catch(() => {});   // if this fails, Getting started shows once more next time
+  showHome("dash");
+};
+$("introAgain").onclick = () => showHome("intro");
 // Served: read the answers file and the session (file path, lab list) first. If the file can't be read, the page still
 // opens but never saves, so it can't overwrite answers it didn't load.
 function start() {
-  if (!SERVED) { boot(); return; }
+  if (HOME) { homeStart(); return; }
+  setCat("lab");
+  if (!SERVED) { $("catHome").classList.add("hide"); boot(); return; }   // a preview file has no Home to go to
   Promise.all([api("api/state"), api("api/session")]).then(([file, session]) => {
     if (file && file.format === "cisc179-answers") applyFile(file);
     else if (file && Object.keys(file).length) throw new Error("not an answers file");
@@ -1078,12 +1210,30 @@ function setPart(label, open) {
   el.querySelector(".parthd").setAttribute("aria-expanded", open);
   if (open) { growIn(el); if (el.querySelector(".vsbar")) vsSync(vsOnScreen()); }
 }
-function drawer(open) {
+// open: show or hide the drawer. cat: the category to open with it ("lab", "labs" or "file"), else the one open last.
+function drawer(open, cat) {
   const was = document.body.classList.contains("drawer");
+  if (open && cat) setCat(cat);
   document.body.classList.toggle("drawer", open);
   $("menu").setAttribute("aria-expanded", open);
-  if (open) { $("toc").querySelector(".cur").focus({preventScroll: true}); if (!was) loadLabs(); }
+  if (open) {
+    const side = $("side"), to = side.querySelector(".catbody:not([hidden]) .cur") || side.querySelector('.cat[aria-expanded="true"]')
+      || side.querySelector('a.cat[aria-current="page"]') || side.querySelector(".cat");
+    to.focus({preventScroll: true});
+    if (!was) loadLabs();
+  }
   else if (was && $("side").contains(document.activeElement)) $("menu").focus();
+}
+// The drawer's categories: one open at a time (null: all closed). Home has no list, so it isn't one of them.
+let openCat = null;
+function setCat(name) {
+  openCat = name;
+  document.querySelectorAll("#side [data-cat]").forEach(b => {
+    const on = b.dataset.cat === name, body = $("catb-" + b.dataset.cat);
+    b.setAttribute("aria-expanded", on); body.hidden = !on;
+    const c = on && body.querySelector(".cur");
+    if (c) c.scrollIntoView({block: "nearest"});
+  });
 }
 
 // A box can only be measured while it's on screen, so this runs again whenever one appears.
@@ -1096,6 +1246,9 @@ function partOf(el) { const d = el.closest(".part"); return d && allParts.find(x
 
 // ---- events
 document.addEventListener("click", e => {
+  const c = e.target.closest("#side [data-cat]");
+  if (c) { setCat(openCat === c.dataset.cat ? null : c.dataset.cat); return; }
+  if (HOME && e.target.closest("#catHome")) { e.preventDefault(); showHome("dash"); return; }   // already home
   const u = e.target.closest("[data-update]");
   if (u) { updateLab(u.dataset.update, u); return; }
   const to = e.target.closest("[data-card]");
@@ -1568,7 +1721,7 @@ document.addEventListener("mouseup", e => {   // clicking the terminal focuses i
   if (term && runner.running && term.dataset.term === runner.box && String(getSelection()) === "") term.querySelector(".tline").focus();
 });
 $("runStopAll").onclick = stopRun;
-$("saved").onclick = () => drawer(true);
+$("saved").onclick = () => drawer(true, "file");
 
 // ---- VS Code parts (step 2c). The server makes <lab folder>/<lab>/p8_2b.py for label 8.2(b) and opens it in VS Code;
 // the page only ever sends a label. While a part is linked (st.parts[l].vs !== false) its editor is read-only and shows

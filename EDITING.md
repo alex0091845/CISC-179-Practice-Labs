@@ -23,7 +23,7 @@ Run every command below from that folder. On a Mac, type `python3` and `pip3` in
    A page opens with every lab in `labs/`. Leave the terminal running.
 2. Edit a lab, such as `labs/week3.md`, and save. The format is in [labs/README.md](labs/README.md).
 3. Look at the terminal. It shows either the new version or a list of mistakes with line numbers.
-4. In the page, click ☰, then **! Updated: click to update** on the lab. Each save that changes the lab makes a new version, so click it again after the next save.
+4. In the page, click ☰, open **All labs**, then click **! Updated: click to update** on the lab (on the home page it is on the lab's card). Each save that changes the lab makes a new version, so click it again after the next save.
 5. Press Ctrl+C in the terminal when you're done.
 
 To add a lab, make a new file in `labs/`, such as `labs/week4.md`. The file name becomes the lab's id, so use only letters, digits, `-` and `_`. Restart the preview if the new lab doesn't appear in the list.
