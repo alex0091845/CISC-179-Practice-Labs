@@ -1,8 +1,8 @@
 """Check a lab's Markdown and build the page data the launcher serves.
 
-    python build_lab.py labs/lab2.md
+    python build_lab.py labs/loops.md
 
-Writes labs/lab2.json (the current version) and versions/lab2-<version>.json (kept forever, because the
+Writes labs/loops.json (the current version) and versions/loops-<version>.json (kept forever, because the
 grader grades each answers file against the version it was made from), and updates index.json, the lab list the
 launcher reads (default: beside versions/, i.e. labs/../index.json). The format is in labs/README.md.
 

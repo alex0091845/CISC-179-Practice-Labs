@@ -21,12 +21,12 @@ Run every command below from that folder. On a Mac, type `python3` and `pip3` in
    python preview.py
    ```
    A page opens with every lab in `labs/`. Leave the terminal running.
-2. Edit a lab, such as `labs/week3.md`, and save. The format is in [labs/README.md](labs/README.md).
+2. Edit a lab, such as `labs/loops.md`, and save. The format is in [labs/README.md](labs/README.md).
 3. Look at the terminal. It shows either the new version or a list of mistakes with line numbers.
 4. In the page, click ☰, open **All labs**, then click **! Updated: click to update** on the lab (on the home page it is on the lab's card). Each save that changes the lab makes a new version, so click it again after the next save.
 5. Press Ctrl+C in the terminal when you're done.
 
-To add a lab, make a new file in `labs/`, such as `labs/week4.md`, and put a unique permanent `lab_id: week4` in its front matter. See [labs/README.md](labs/README.md) for the format. Restart the preview if the new lab doesn't appear in the list.
+To add a lab, make a new file in `labs/`, such as `labs/strings.md`, and put a unique permanent `lab_id: strings` in its front matter. See [labs/README.md](labs/README.md) for the format. Restart the preview if the new lab doesn't appear in the list.
 
 The preview changes nothing in this folder. Code you run and answers you type stay in a temporary folder.
 
@@ -40,7 +40,7 @@ Only people with write access to the repository can publish to it. To publish yo
    ```
 2. Build each lab you changed:
    ```
-   python build_lab.py labs/week3.md
+   python build_lab.py labs/loops.md
    ```
 3. Send it to GitHub:
    ```

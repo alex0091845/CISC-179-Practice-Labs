@@ -18,7 +18,7 @@ import cisc179
 
 
 LAB = """---
-lab_id: week3
+lab_id: loops
 ---
 # Loops
 
@@ -37,7 +37,7 @@ class LabIdentityTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.labs = self.root / "labs"
         self.labs.mkdir()
-        self.source = self.labs / "week3.md"
+        self.source = self.labs / "loops.md"
         self.source.write_text(LAB, encoding="utf-8")
 
     def build(self, source=None, *options):
@@ -48,17 +48,17 @@ class LabIdentityTests(unittest.TestCase):
 
     def test_rename_keeps_published_identity_and_student_answers(self):
         self.assertEqual(self.build()[0], 0)
-        lab_file = self.labs / "week3.json"
+        lab_file = self.labs / "loops.json"
         original = json.loads(lab_file.read_text(encoding="utf-8"))
-        version_file = self.root / "versions" / f"week3-{original['version']}.json"
+        version_file = self.root / "versions" / f"loops-{original['version']}.json"
         self.assertTrue(version_file.exists())
         settings = self.root / "settings"
         answers = self.root / "answers"
         server = cisc179.make_server(cisc179.FolderSource(str(self.labs)), 0, str(answers), str(settings))
         self.addCleanup(server.server_close)
         server.store.refresh()
-        room = server.room("week3")
-        state = {"format": cisc179.ANSWERS_FORMAT, "lab": "week3", "lab_version": original["version"],
+        room = server.room("loops")
+        state = {"format": cisc179.ANSWERS_FORMAT, "lab": "loops", "lab_version": original["version"],
                  "parts": {"1.1": {"attempt": "my answer"}}}
         self.assertIsNone(room.bad_answers(state))
         room.save_state(state)
@@ -69,11 +69,11 @@ class LabIdentityTests(unittest.TestCase):
         updated = json.loads(lab_file.read_text(encoding="utf-8"))
         index = json.loads((self.root / "index.json").read_text(encoding="utf-8"))
         self.assertEqual(updated["version"], original["version"])
-        self.assertEqual([(e["lab"], e["file"]) for e in index["labs"]], [("week3", "labs/week3.json")])
+        self.assertEqual([(e["lab"], e["file"]) for e in index["labs"]], [("loops", "labs/loops.json")])
         self.assertFalse(renamed.with_suffix(".json").exists())
         server.store.refresh()
-        self.assertEqual(server.room("week3").load_state()["parts"], state["parts"])
-        self.assertEqual(server.room("week3").save_path, str(answers / "week3-answers.json"))
+        self.assertEqual(server.room("loops").load_state()["parts"], state["parts"])
+        self.assertEqual(server.room("loops").save_path, str(answers / "loops-answers.json"))
 
         renamed.write_text(LAB.replace("# Loops", "# Updated loops"), encoding="utf-8")
         self.assertEqual(self.build(renamed)[0], 0)
@@ -82,8 +82,8 @@ class LabIdentityTests(unittest.TestCase):
         restarted = cisc179.make_server(cisc179.FolderSource(str(self.labs)), 0, str(answers), str(settings))
         self.addCleanup(restarted.server_close)
         restarted.store.refresh()
-        self.assertEqual(restarted.room("week3").lab["version"], changed["version"])
-        self.assertEqual(restarted.room("week3").load_state()["parts"], state["parts"])
+        self.assertEqual(restarted.room("loops").lab["version"], changed["version"])
+        self.assertEqual(restarted.room("loops").load_state()["parts"], state["parts"])
         self.assertTrue(version_file.exists())
 
         renamed.write_text(LAB.replace("P1.1", "P1.2"), encoding="utf-8")
@@ -97,28 +97,28 @@ class LabIdentityTests(unittest.TestCase):
         renamed = self.labs / "Different name.md"
         self.source.rename(renamed)
         self.assertEqual(self.build(renamed, "--out-dir", destination)[0], 0)
-        self.assertTrue((destination / "week3.json").exists())
+        self.assertTrue((destination / "loops.json").exists())
         self.assertFalse((destination / "Different name.json").exists())
 
     def test_invalid_or_missing_identity_never_builds(self):
         for line in ("", "lab_id: bad id\n", "lab_id: 123\n", "lab_id: hello\n", "lab_id: api\n",
-                     "lab_id: week3\nlab_id: other\n"):
+                     "lab_id: loops\nlab_id: other\n"):
             with self.subTest(line=line):
-                self.source.write_text(LAB.replace("lab_id: week3\n", line), encoding="utf-8")
+                self.source.write_text(LAB.replace("lab_id: loops\n", line), encoding="utf-8")
                 result, error = self.build()
                 self.assertEqual(result, 1)
                 self.assertIn("lab_id", error)
                 self.assertFalse((self.root / "index.json").exists())
-                self.assertFalse((self.labs / "week3.json").exists())
+                self.assertFalse((self.labs / "loops.json").exists())
 
     def test_explicit_output_cannot_overwrite_another_lab(self):
         self.assertEqual(self.build()[0], 0)
-        old = (self.labs / "week3.json").read_bytes()
-        self.source.write_text(LAB.replace("lab_id: week3", "lab_id: another"), encoding="utf-8")
-        result, error = self.build(None, "-o", self.labs / "week3.json")
+        old = (self.labs / "loops.json").read_bytes()
+        self.source.write_text(LAB.replace("lab_id: loops", "lab_id: another"), encoding="utf-8")
+        result, error = self.build(None, "-o", self.labs / "loops.json")
         self.assertEqual(result, 1)
         self.assertIn("another lab", error)
-        self.assertEqual((self.labs / "week3.json").read_bytes(), old)
+        self.assertEqual((self.labs / "loops.json").read_bytes(), old)
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@ Where things are
                                "labs": [{"lab", "title", "version", "note", "built_at", "file", "sets", "problems",
                                "parts"}], "launcher": {"version", "note"} (optional, edited by hand)}. The last lab
                                in the list is the newest.
-    LABS_URL/<file>            a lab's page data (build_lab.py output), e.g. labs/lab2.json
+    LABS_URL/<file>            a lab's page data (build_lab.py output), e.g. labs/loops.json
     ~/.cisc179/settings.json   {"default_folder", "labs": {lab: folder}, "last_lab", "intro_seen"}
     ~/.cisc179/labs/           the cache: index.json (the last list downloaded) and in-use/<lab>.json, the version
                                of each lab this student works on. A lab is downloaded the first time it's opened and
