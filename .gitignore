@@ -12,6 +12,7 @@
 !/labs/
 !/versions/
 !/launcher/
+!/dist/
 !/tests/
 
 /.github/*
@@ -21,10 +22,13 @@
 !/labs/*.json
 /versions/*
 !/versions/*.json
+/dist/*
+!/dist/cisc179.py
 /launcher/*
 !/launcher/*.py
 /tests/*
 !/tests/test_lab_identity.py
+!/tests/test_dist_current.py
 
 # Never, even inside the folders above: answers files, gradebooks, grader output
 *answers*

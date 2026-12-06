@@ -70,14 +70,14 @@ Rules that protect students' answers:
    ```
    python launcher/bundle.py --labs-url https://raw.githubusercontent.com/YOUR-NAME/YOUR-REPO/main/
    ```
-5. Give students `dist/cisc179.py`.
+5. Give students `dist/cisc179.py`. Commit it to your repository too, so anyone can download it from GitHub.
 
 ## Changing the address later
 
 The address is built into each student's `cisc179.py`. If the repository is renamed or moved:
 
 1. Change `LABS_URL` in `launcher/cisc179.py` (it ends in `/`), and raise `LAUNCHER_VERSION` there.
-2. Run `python launcher/bundle.py` and give students the new `dist/cisc179.py`.
+2. Run `python launcher/bundle.py` and give students the new `dist/cisc179.py`. Commit it as well; the test `tests/test_dist_current.py` fails when the committed copy doesn't match the source.
 3. Keep the old repository in place until nobody uses the old file. To tell them a new one exists, add this to the old repository's `index.json`, with the new version number:
    ```
    "launcher": {"version": "2027.01.15", "note": "Download the new cisc179.py from Canvas."}
