@@ -15,17 +15,6 @@
    "parts": 52
   },
   {
-   "lab": "loops",
-   "title": "3: Loops",
-   "version": "1a4eff461b85",
-   "note": "",
-   "built_at": "2026-12-06T05:17:16+00:00",
-   "file": "labs/loops.json",
-   "sets": 7,
-   "problems": 11,
-   "parts": 21
-  },
-  {
    "lab": "conditionals",
    "title": "2: Conditionals",
    "version": "e1bcb6b727fd",
@@ -35,6 +24,17 @@
    "sets": 8,
    "problems": 11,
    "parts": 22
+  },
+  {
+   "lab": "loops",
+   "title": "3: Loops",
+   "version": "1a4eff461b85",
+   "note": "",
+   "built_at": "2026-12-06T05:17:16+00:00",
+   "file": "labs/loops.json",
+   "sets": 7,
+   "problems": 11,
+   "parts": 21
   }
  ]
 }
