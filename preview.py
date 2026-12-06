@@ -27,7 +27,7 @@ def sources():
 def build(md):
     # --allow-removed: nobody has saved answers in a preview. The real build still refuses a renamed label.
     r = subprocess.run([sys.executable, str(HERE / "build_lab.py"), str(md), "--allow-removed",
-                        "-o", str(WORK / "labs" / f"{md.stem}.json")])
+                        "--out-dir", str(WORK / "labs")])
     if r.returncode:
         print(f"{md.name} wasn't built. Fix it and save again.")
     sys.stdout.flush()
