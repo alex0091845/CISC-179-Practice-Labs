@@ -1,7 +1,7 @@
 {
  "format": "cisc179-index",
  "format_version": 1,
- "updated_at": "2026-12-06T05:43:23+00:00",
+ "updated_at": "2026-12-06T06:00:09+00:00",
  "labs": [
   {
    "lab": "vars-and-funcs",
@@ -30,7 +30,7 @@
    "title": "2: Conditionals",
    "version": "e1bcb6b727fd",
    "note": "",
-   "built_at": "2026-12-06T05:43:23+00:00",
+   "built_at": "2026-12-06T06:00:09+00:00",
    "file": "labs/conditionals.json",
    "sets": 8,
    "problems": 11,
